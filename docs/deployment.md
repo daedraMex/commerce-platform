@@ -213,6 +213,13 @@ to a per-store target built from a template, so the printed label never changes
   `https://wa.me/<number>?text=<urlencoded text>`, where the text is
   `Hola <store name>, me interesa <SKU>` and the SKU is URL-encoded. Each store
   may set its own number; otherwise one shared number is used.
+- The shared number is the `LABEL_WHATSAPP_NUMBER` environment variable in each
+  Dokploy environment, with the country code (spaces and `+` are stripped). A
+  malformed value stops the backend at boot. Left empty, every label of a store
+  without its own number gets the 404 page, so set it before the first scan.
+- The store segment of the link is matched in any case and a trailing slash is
+  accepted. Any other root path outside `admin/`, `api/`, `media/` and `static/`
+  gets the same 404 page.
 - Unknown or inactive stores and SKUs get a minimal friendly **404** page
   ("producto no disponible", plus the store name and link for a known store),
   `noindex`, with no data leak.
@@ -265,6 +272,7 @@ Production starts empty. The operator sheet is the source of truth.
 - [ ] A staff member signs in to Quetzal in production from a phone.
 - [ ] The imported catalog matches its sheets (`verify_catalog_import` clean).
 - [ ] A photo taken in production joins the product's carousel.
+- [ ] `LABEL_WHATSAPP_NUMBER` is set in production.
 - [ ] `q.berlekgroup.com/<store>/<SKU>` redirects and unknown links 404.
 - [ ] Alerts reach Telegram (down, missed heartbeat, backup failure).
 - [ ] A restore test restores the newest production dump.

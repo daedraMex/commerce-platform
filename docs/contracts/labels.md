@@ -10,15 +10,16 @@ one updates this file and every consumer in the same pull request.
 
 | | |
 |---|---|
-| Route | `GET /<store>/<SKU>` at the site root, not under `/api/v1/`; the reserved `media/`, `static/`, `admin/` and `api/` prefixes are not label stores |
-| Store | The path segment is the store slug; only an active store answers |
+| Route | `GET /<store>/<SKU>` at the site root, not under `/api/v1/`, with an optional trailing slash; the reserved `media`, `static`, `admin` and `api` names are not label stores, with or without a trailing slash |
+| Store | The path segment is the store slug, matched in any case; only an active store answers |
 | SKU | The last path segment is the variant SKU, matched ignoring case |
 | Visible variant | The variant, its product and its category must be active, and the variant must belong to the store in the path |
 | Target template (Phase 6a) | `https://wa.me/<number>?text=<encoded text>` |
 | Text | `Hola <store name>, me interesa <SKU>`, with the stored SKU and the whole text URL-encoded |
-| Number source | `Store.whatsapp_number` when set; otherwise the shared `LABEL_WHATSAPP_NUMBER` setting |
+| Number source | `Store.whatsapp_number` when set; otherwise the shared `LABEL_WHATSAPP_NUMBER` setting, which must be empty or a valid number (a malformed value stops the boot) |
 | Success | `302` to the WhatsApp URL |
 | Unknown or inactive store, SKU, product or category | `404` with the friendly HTML page |
+| Any other root path outside the reserved names | `404` with the friendly HTML page, without a store |
 | Missing number for an otherwise valid label | `404` with the friendly HTML page |
 | Other HTTP methods | `405`; `GET` and `HEAD` are accepted |
 
@@ -39,7 +40,8 @@ The page is minimal, always carries `X-Robots-Tag: noindex` and a `robots` meta 
 - `<store>` is the store slug, which never changes once the store is created.
 - `<SKU>` is the variant SKU, which never changes once created (ADR-0035).
 - `<number>` is digits only, country code included, as `wa.me` expects them. A store
-  number is stored normalized to digits; the shared setting is normalized the same way.
+  number is stored normalized to digits; the shared setting is normalized the same way and
+  both follow the same rule (`apps.shared.domain.whatsapp`).
 - `<store name>` is the current store name from the database.
 
 ### Phase 7

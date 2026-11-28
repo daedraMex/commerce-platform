@@ -15,16 +15,13 @@ LABEL_NOT_FOUND_TEMPLATE = "catalog/label_not_found.html"
 WHATSAPP_TARGET = "https://wa.me/{number}?text={text}"
 
 
-def _digits(value):
-    return "".join(character for character in (value or "") if character.isdigit())
-
-
 def _whatsapp_url(number, text):
     return WHATSAPP_TARGET.format(number=quote(number, safe=""), text=quote(text, safe=""))
 
 
 def _whatsapp_number(store):
-    return store.whatsapp_number or _digits(settings.LABEL_WHATSAPP_NUMBER)
+    # Both are stored as digits only: the model normalizes on save, settings on boot.
+    return store.whatsapp_number or settings.LABEL_WHATSAPP_NUMBER
 
 
 def _visible_variant(store, sku):
@@ -49,7 +46,7 @@ def _visible_variant(store, sku):
 @require_safe
 def label_redirect(request, store_slug, sku):
     """Redirect a printed label link to the store's contact target (ADR-0035)."""
-    store = get_store_by_slug(store_slug)
+    store = get_store_by_slug(store_slug.lower())
     known_store = store if store is not None and store.is_active else None
 
     variant = _visible_variant(known_store, sku) if known_store is not None else None
@@ -65,6 +62,11 @@ def label_redirect(request, store_slug, sku):
 
     text = f"Hola {known_store.name}, me interesa {variant.sku}"
     return HttpResponseRedirect(_whatsapp_url(number, text))
+
+
+def label_not_found(request):
+    """Answer a root path that is not a label link with the friendly page, naming no store."""
+    return _not_found(request, None, "")
 
 
 def _not_found(request, store, number):

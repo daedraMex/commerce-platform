@@ -176,3 +176,65 @@ def test_a_label_without_any_configured_number_gets_the_friendly_404(client, set
 
     assert response.status_code == 404
     assert response["X-Robots-Tag"] == "noindex"
+
+
+def test_a_label_with_an_uppercase_store_redirects_like_the_lowercase_one(client):
+    store = make_store()
+    variant = make_variant(store)
+
+    response = client.get(f"/HOME/{variant.sku}")
+
+    assert response.status_code == 302
+    assert response.url == whatsapp_url(
+        SHARED_NUMBER,
+        "Hola Home, me interesa FRZ-00001-MAT",
+    )
+
+
+def test_a_label_with_a_trailing_slash_redirects(client):
+    store = make_store()
+    variant = make_variant(store)
+
+    response = client.get(f"/{store.slug}/{variant.sku}/")
+
+    assert response.status_code == 302
+    assert response.url == whatsapp_url(
+        SHARED_NUMBER,
+        "Hola Home, me interesa FRZ-00001-MAT",
+    )
+
+
+@pytest.mark.parametrize("path", ["/", "/home", "/home/FRZ-00001-MAT/extra", "/Home_x/SKU"])
+def test_a_root_path_that_is_not_a_label_link_gets_the_friendly_404(client, path):
+    make_store(slug="home", name="Home")
+
+    response = client.get(path)
+
+    assert response.status_code == 404
+    assert response["X-Robots-Tag"] == "noindex"
+    body = response.content.decode()
+    assert "Producto no disponible" in body
+    assert "Home" not in body
+    assert "wa.me" not in body
+
+
+@pytest.mark.parametrize("path", ["/api/v1/no-such-route/", "/admin/no-such-page/"])
+def test_reserved_prefixes_never_answer_with_the_label_page(admin_client, path):
+    response = admin_client.get(path)
+
+    assert response.status_code == 404
+    assert "Producto no disponible" not in response.content.decode()
+
+
+@pytest.mark.parametrize("path", ["/admin", "/api", "/media", "/static"])
+def test_reserved_names_without_a_trailing_slash_are_not_label_pages(client, path):
+    response = client.get(path)
+
+    assert "Producto no disponible" not in response.content.decode()
+
+
+def test_the_admin_without_a_trailing_slash_keeps_its_slash_redirect(client):
+    response = client.get("/admin")
+
+    assert response.status_code == 301
+    assert response.url == "/admin/"

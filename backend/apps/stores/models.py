@@ -5,6 +5,11 @@ from django.db import models
 from django.db.models.functions import Lower
 
 from apps.shared.domain.store import STORE_SLUG_MAX_LENGTH, is_valid_store_slug
+from apps.shared.domain.whatsapp import (
+    WHATSAPP_NUMBER_PATTERN,
+    is_valid_whatsapp_number,
+    normalize_whatsapp_number,
+)
 
 FEATURE_FLAG_CODE_MAX_LENGTH = STORE_SLUG_MAX_LENGTH
 
@@ -12,7 +17,6 @@ ACCENT_COLOR_DEFAULT = "#4f46e5"
 _ACCENT_COLOR_REGEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 WHATSAPP_NUMBER_MAX_LENGTH = 32
-_WHATSAPP_NUMBER_REGEX = re.compile(r"^[1-9][0-9]{7,14}$")
 
 
 def validate_store_slug(value):
@@ -50,13 +54,8 @@ def normalize_accent_color(value):
     return value.lower() if value else value
 
 
-def normalize_whatsapp_number(value):
-    """Keep only the digits, as wa.me expects them (country code included)."""
-    return re.sub(r"\D", "", value or "")
-
-
 def validate_whatsapp_number(value):
-    if value and _WHATSAPP_NUMBER_REGEX.fullmatch(value) is None:
+    if value and not is_valid_whatsapp_number(value):
         raise ValidationError(
             "Use a WhatsApp number with country code and 8 to 15 digits.",
             code="invalid_whatsapp_number",
@@ -99,7 +98,7 @@ class Store(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(whatsapp_number="")
-                | models.Q(whatsapp_number__regex=r"^[1-9][0-9]{7,14}$"),
+                | models.Q(whatsapp_number__regex=WHATSAPP_NUMBER_PATTERN),
                 name="stores_store_whatsapp_number_digits",
             ),
         ]
