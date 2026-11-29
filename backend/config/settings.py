@@ -10,6 +10,8 @@ from pathlib import Path
 import environ
 from django.core.exceptions import ImproperlyConfigured
 
+from apps.shared.domain.whatsapp import is_valid_whatsapp_number, normalize_whatsapp_number
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 env = environ.Env(
@@ -24,6 +26,16 @@ ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 
 # Reported by the liveness endpoint so a deploy can be verified.
 APP_VERSION = env("APP_VERSION", default="dev")
+
+# Shared WhatsApp number for label links; a store may override it with Store.whatsapp_number.
+# Digits only, with the country code, as wa.me expects them.
+# A malformed value stops the boot rather than sending every scan to a broken wa.me link.
+_label_whatsapp_number = env("LABEL_WHATSAPP_NUMBER", default="")
+LABEL_WHATSAPP_NUMBER = normalize_whatsapp_number(_label_whatsapp_number)
+if _label_whatsapp_number.strip() and not is_valid_whatsapp_number(LABEL_WHATSAPP_NUMBER):
+    raise ImproperlyConfigured(
+        "LABEL_WHATSAPP_NUMBER must be a WhatsApp number with country code and 8 to 15 digits."
+    )
 
 INSTALLED_APPS = [
     "config.admin.PlatformAdminConfig",
