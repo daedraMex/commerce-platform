@@ -195,13 +195,40 @@ Build once, promote the same bytes (ADR-0036).
 - **Telegram** (one bot, one chat) receives: new/regression Sentry issue, API or
   Quetzal down, beat or backup missed, weekly restore-test failure, deploy
   result, and disk above 80% or memory above 90%.
-- Disk and memory are checked by a small cron script on the VPS that posts
-  straight to Telegram; no monitoring agent.
+- Disk and memory are checked by `manage.py check_system_resources` from cron on
+  the VPS; it posts straight to Telegram with no monitoring agent.
 - **No log shipping in 6a.** Every container writes structured JSON to stdout;
   Docker keeps it with `json-file` rotation (10 MB, 3 files) and Dokploy shows
   it. Shipping can be added later without changing the log format.
 - Free-tier limits of Sentry and Better Stack are checked when the tickets are
   built; they are not hardcoded here.
+
+## VPS resource alerts
+
+`manage.py check_system_resources` runs from cron and posts **one** Telegram
+message when disk is above `ALERT_DISK_THRESHOLD_PERCENT` (default 80) or memory
+is above `ALERT_MEMORY_THRESHOLD_PERCENT` (default 90). Both values are Dokploy
+environment variables per environment, not constants in the message. The
+command stays silent at or below a threshold, so a reading exactly on the
+boundary does not alert; both resources above their thresholds still produce a
+single message.
+
+The command runs inside the `api` container, reads the host filesystem and the
+host's `/proc/meminfo`, and sends straight to the Telegram bot and chat named by
+`TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. It needs no monitoring agent and no
+extra container. Leaving either Telegram variable empty makes a crossed
+threshold fail loudly in the cron log instead of silently dropping the alert.
+
+Cron entry on the VPS (replace `/srv/commerce-platform` with the directory that
+holds `docker-compose.prod.yml`):
+
+```cron
+*/5 * * * * cd /srv/commerce-platform && docker compose -f docker-compose.prod.yml exec -T api python manage.py check_system_resources >> /var/log/commerce-resources.log 2>&1
+```
+
+`-T` disables the TTY for cron. Run the entry as the `deploy` user, which is in
+the `docker` group. To test the thresholds before relying on the alert, run
+`docker compose -f docker-compose.prod.yml exec -T api python manage.py check_system_resources --disk-threshold 95 --memory-threshold 95`.
 
 ## Label redirect (`q.berlekgroup.com`)
 

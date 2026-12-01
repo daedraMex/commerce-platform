@@ -27,6 +27,13 @@ ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 # Reported by the liveness endpoint so a deploy can be verified.
 APP_VERSION = env("APP_VERSION", default="dev")
 
+# VPS health command (apps.shared.management.commands.check_system_resources).
+# It alerts Telegram only above these percentages and stays quiet at or below them.
+ALERT_DISK_THRESHOLD_PERCENT = env.float("ALERT_DISK_THRESHOLD_PERCENT", default=80.0)
+ALERT_MEMORY_THRESHOLD_PERCENT = env.float("ALERT_MEMORY_THRESHOLD_PERCENT", default=90.0)
+TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
+TELEGRAM_CHAT_ID = env("TELEGRAM_CHAT_ID", default="")
+
 # Shared WhatsApp number for label links; a store may override it with Store.whatsapp_number.
 # Digits only, with the country code, as wa.me expects them.
 # A malformed value stops the boot rather than sending every scan to a broken wa.me link.
