@@ -423,7 +423,11 @@ def _non_image_file_warnings(images_dir):
 def _read_rows(path, store):
     categories = {category.slug: category for category in Category.objects.filter(store=store)}
     suppliers = {supplier.name: supplier for supplier in Supplier.objects.filter(store=store)}
+    return read_catalog_rows(path, categories, suppliers)
 
+
+def read_catalog_rows(path, categories, suppliers):
+    """Parse and validate one CSV against already-resolved category and supplier maps."""
     try:
         csv_file = Path(path).open(newline="", encoding="utf-8-sig")
     except OSError as error:
