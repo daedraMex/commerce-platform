@@ -785,4 +785,50 @@ describe("IndividualPhotoFlow contour crop", () => {
       Math.round(restored.height * 1000) * 4,
     );
   }, 15_000);
+
+  it("starts a contour redo without a stored crop from a 4:5 frame inside the image", async () => {
+    server.use(
+      http.get(CONTOUR_DETAIL_URL, () => HttpResponse.json(CONTOUR_TARGET)),
+      http.get(CONTOUR_CAROUSEL_URL, () =>
+        HttpResponse.json({ product_id: CONTOUR_TARGET.id, images: [] }),
+      ),
+      http.post(PHOTO_UPLOAD_URL, () =>
+        HttpResponse.json(
+          contourSubmission(912, {
+            status: "ready",
+            crop: null,
+            result: processedResult(912, FIRST_PROCESSED_MEDIUM_URL),
+          }),
+          { status: 201 },
+        ),
+      ),
+    );
+
+    renderFlow(CONTOUR_TARGET.id);
+    await screen.findByTestId("photo-page-heading");
+    await startContourPhoto();
+    loadEditorImage(1000, 1000);
+    fireEvent.click(screen.getByRole("button", { name: "Enviar foto" }));
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Rehacer" }, { timeout: 5_000 }),
+    );
+    await screen.findByTestId("photo-editor");
+    loadEditorImage(1000, 1000);
+
+    await waitFor(() =>
+      expect(
+        pixelRatio(cropOf(screen.getByTestId("crop-frame")), 1000, 1000),
+      ).toBeCloseTo(CROP_ASPECT, 6),
+    );
+
+    const frame = cropOf(screen.getByTestId("crop-frame"));
+    expect(frame.x).toBeGreaterThanOrEqual(0);
+    expect(frame.y).toBeGreaterThanOrEqual(0);
+    expect(frame.x + frame.width).toBeLessThanOrEqual(1);
+    expect(frame.y + frame.height).toBeLessThanOrEqual(1);
+    expect(Math.round(frame.width * 1000) * 5).toBe(
+      Math.round(frame.height * 1000) * 4,
+    );
+  }, 15_000);
 });

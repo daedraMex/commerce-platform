@@ -325,6 +325,7 @@ export function IndividualPhotoFlow({
     const storedCrop = toPixelCrop(submission.crop);
 
     setCorners(storedCorners ?? DEFAULT_QUAD);
+    initializedCrop.current = false;
     setCrop(DEFAULT_CROP);
     setInitialPixelCrop(shape === "contour" ? storedCrop : null);
     setLightCorrection(submission.light_correction);

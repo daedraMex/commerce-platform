@@ -251,12 +251,12 @@ def test_processing_a_contour_photo_creates_media_and_renditions(media_root, pri
     assert_renditions(media_root, media)
 
 
-def test_a_four_by_five_contour_crop_is_published_with_exactly_that_rectangle(
+def test_a_four_by_five_contour_crop_with_a_photographed_size_is_published_exactly(
     media_root, private_storage
 ):
     store = make_store()
     user = make_user()
-    product, variant = make_product(store)
+    product, variant = make_product(store, with_size=True)
     original = write_original(store, key="contour-4-5.jpg", size=(500, 700))
     submission = make_submission(
         store,
