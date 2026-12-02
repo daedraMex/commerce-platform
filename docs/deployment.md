@@ -140,6 +140,15 @@ is set (Dokploy or GitHub), what uses it, and how to rotate it.
   restore job holds the private identity. A compromised VPS or R2 cannot decrypt
   a dump.
 - `DEBUG=False`, Sentry PII off, secrets masked in CI, and no secret logged.
+- With `DEBUG=False` the backend is HTTPS by default: it redirects plain HTTP to
+  HTTPS, marks session and CSRF cookies secure and sends one-year HSTS
+  (`includeSubDomains`, no preload). Traefik terminates TLS and sets
+  `X-Forwarded-Proto`, which `SECURE_PROXY_SSL_HEADER` trusts, so the redirect
+  never loops. `/api/v1/health/` is exempt so container healthchecks work over
+  plain HTTP. Set `CSRF_TRUSTED_ORIGINS` per environment, for example
+  `https://api.berlekgroup.com,https://consola.berlekgroup.com`. A test runs
+  `manage.py check --deploy --fail-level WARNING` with a production
+  configuration on every CI run.
 
 ## Backups
 
@@ -275,6 +284,7 @@ Production starts empty. The operator sheet is the source of truth.
 - [ ] The imported catalog matches its sheets (`verify_catalog_import` clean).
 - [ ] A photo taken in production joins the product's carousel.
 - [ ] `LABEL_WHATSAPP_NUMBER` is set in production.
+- [ ] `CSRF_TRUSTED_ORIGINS` is set in production and staging.
 - [ ] `q.berlekgroup.com/<store>/<SKU>` redirects and unknown links 404.
 - [ ] Alerts reach Telegram (down, missed heartbeat, backup failure).
 - [ ] A restore test restores the newest production dump.
