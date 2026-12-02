@@ -27,6 +27,25 @@ ALLOWED_HOSTS = env("ALLOWED_HOSTS")
 # Reported by the liveness endpoint so a deploy can be verified.
 APP_VERSION = env("APP_VERSION", default="dev")
 
+# HTTPS behind Traefik. Secure by default whenever DEBUG is off, so a forgotten
+# environment variable never deploys the API over plain HTTP; each value can still be
+# overridden per environment in Dokploy. Traefik terminates TLS and sets
+# X-Forwarded-Proto, which is what keeps the HTTPS redirect from looping.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=not DEBUG)
+# Container healthchecks reach the API over plain HTTP inside the Docker network.
+SECURE_REDIRECT_EXEMPT = [r"^api/v1/health/"]
+SESSION_COOKIE_SECURE = env.bool("SESSION_COOKIE_SECURE", default=not DEBUG)
+CSRF_COOKIE_SECURE = env.bool("CSRF_COOKIE_SECURE", default=not DEBUG)
+SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0 if DEBUG else 31536000)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", default=not DEBUG)
+# Origins allowed to send unsafe requests with a CSRF cookie (the Django admin and
+# Quetzal), for example https://api.berlekgroup.com,https://consola.berlekgroup.com.
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+# HSTS preload is not requested: the browser preload list covers the whole registrable
+# domain (berlekgroup.com and every subdomain, mail included) and takes months to leave.
+SILENCED_SYSTEM_CHECKS = ["security.W021"]
+
 # Shared WhatsApp number for label links; a store may override it with Store.whatsapp_number.
 # Digits only, with the country code, as wa.me expects them.
 # A malformed value stops the boot rather than sending every scan to a broken wa.me link.
