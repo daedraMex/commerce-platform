@@ -251,16 +251,25 @@ host's `/proc/meminfo`, and sends straight to the Telegram bot and chat named by
 extra container. Leaving either Telegram variable empty makes a crossed
 threshold fail loudly in the cron log instead of silently dropping the alert.
 
-Cron entry on the VPS (replace `/srv/commerce-platform` with the directory that
-holds `docker-compose.prod.yml`):
+The VPS hosts both staging and production, so the cron entry targets the
+production `api` container directly through its Compose labels instead of a
+working directory. Dokploy gives each Compose project its own project name
+(#263), so `docker compose exec` from a fixed directory resolves a different
+project name and does not find the running container. Install the entry only for
+production; running it for both environments sends every alert twice.
 
 ```cron
-*/5 * * * * cd /srv/commerce-platform && docker compose -f docker-compose.prod.yml exec -T api python manage.py check_system_resources >> /var/log/commerce-resources.log 2>&1
+*/5 * * * * docker exec "$(docker ps -q --filter label=com.docker.compose.project=<production project> --filter label=com.docker.compose.service=api | head -n1)" python manage.py check_system_resources >> /var/log/commerce-resources.log 2>&1
 ```
 
-`-T` disables the TTY for cron. Run the entry as the `deploy` user, which is in
-the `docker` group. To test the thresholds before relying on the alert, run
-`docker compose -f docker-compose.prod.yml exec -T api python manage.py check_system_resources --disk-threshold 95 --memory-threshold 95`.
+`<production project>` is the production Compose project name shown in Dokploy.
+Run the entry as the `deploy` user, which is in the `docker` group. To test the
+thresholds before relying on the alert, run the same container lookup with the
+overrides:
+
+```sh
+docker exec "$(docker ps -q --filter label=com.docker.compose.project=<production project> --filter label=com.docker.compose.service=api | head -n1)" python manage.py check_system_resources --disk-threshold 95 --memory-threshold 95
+```
 
 ## Label redirect (`q.berlekgroup.com`)
 
