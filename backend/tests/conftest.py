@@ -5,6 +5,16 @@ from config import dependencies
 
 
 @pytest.fixture(autouse=True)
+def plain_http_test_client(settings):
+    """Keep the test client on plain HTTP.
+
+    With DEBUG off (as in CI) the settings redirect every request to HTTPS. A test of
+    that redirect sets settings.SECURE_SSL_REDIRECT = True itself.
+    """
+    settings.SECURE_SSL_REDIRECT = False
+
+
+@pytest.fixture(autouse=True)
 def celery_eager(request):
     if request.node.get_closest_marker("no_celery_eager"):
         yield

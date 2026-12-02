@@ -114,7 +114,8 @@ shared UI lives in `src/components/` (atoms to templates).
 A contract between modules has one owner and one written source in
 `docs/contracts/<module>.md` (ADR-0031); `docs/contracts/photos.md` holds the processing task,
 the processing queue, the catalog port and the submission states,
-`docs/contracts/catalog.md` holds the catalog definition file and `load_catalog_schema`, and
+`docs/contracts/catalog.md` holds the catalog definition file, the import manifest,
+`load_catalog_schema` and `verify_catalog_import`, and
 `docs/contracts/labels.md` holds the frozen label redirect route. A ticket names the
 sections it touches, and the factory never runs two tickets that change the same section
 at once.
