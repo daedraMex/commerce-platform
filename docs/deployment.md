@@ -195,6 +195,29 @@ Build once, promote the same bytes (ADR-0036).
   environment-specific `NEXT_PUBLIC_*` value is baked into the image, and a test
   fails if one is introduced, so the staging image is the production image.
 
+### Quetzal image
+
+Build the console image from the repository root so the pnpm workspace and
+`packages/api-client` are in the build context:
+
+```bash
+docker build -f web/console/Dockerfile -t quetzal:<tag> .
+```
+
+It runs the Next.js standalone server as the non-root `nextjs` user on port
+3000, with a healthcheck against `/sign-in`. The BFF reads its runtime
+configuration from the container environment:
+
+| Variable | Purpose |
+| --- | --- |
+| `API_BASE_URL` | Backend base URL (`https://api.berlekgroup.com` or staging) |
+| `SENTRY_DSN` | Enables server-side error reporting when set |
+| `SENTRY_ENVIRONMENT` | Sentry environment (`staging` or `production`) |
+| `SENTRY_RELEASE` | Sentry release, normally the image tag/SHA |
+
+No build argument or public variable changes the image between environments;
+the same digest points at either environment when these values change.
+
 ## Observability
 
 - **Sentry** (Django, Celery, Quetzal) reports errors; Telegram alerts fire only
