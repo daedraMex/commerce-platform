@@ -65,4 +65,13 @@ describe("the production image has no environment-specific public values", () =>
     expect(publicVariables(dockerfile)).toEqual([]);
     expect(dockerfile).not.toMatch(/(?:ARG|ENV)\s+API_BASE_URL/);
   });
+
+  it("never bakes a value into the image through a next.config env key", () => {
+    const nextConfig = readFileSync(
+      path.join(consoleRoot, "next.config.ts"),
+      "utf8",
+    );
+
+    expect(nextConfig).not.toMatch(/(?:^|[\s,{])env\s*:/m);
+  });
 });
