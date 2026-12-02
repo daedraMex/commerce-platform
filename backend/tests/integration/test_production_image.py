@@ -42,10 +42,15 @@ def test_image_runs_as_a_non_root_user():
 
 def test_image_installs_backup_tooling():
     content = DOCKERFILE.read_text(encoding="utf-8")
-    install_line = next(line for line in content.splitlines() if "apt-get install" in line)
+    install_line = next(
+        line
+        for line in content.splitlines()
+        if "apt-get install" in line and "postgresql-client" in line
+    )
 
     assert re.search(r"\bage\b", install_line)
-    assert "postgresql-client" in install_line
+    assert "postgresql-client-16" in install_line
+    assert "postgresql-client " not in install_line
 
 
 def test_image_takes_app_version_from_the_environment():
