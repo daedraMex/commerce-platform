@@ -243,10 +243,12 @@ Production starts empty. The operator sheet is the source of truth.
    deletes and never changes a used `sku_code`; `--dry-run` shows the diff first.
    The file format is `catalog.definition-file` in `docs/contracts/catalog.md`.
 5. `import_catalog --store <slug> --csv <rows>` for each store.
-6. `verify_catalog_import` reads the same manifest and reports every mismatch in
+6. `verify_catalog_import --manifest <catalog-manifest.json>` reads the manifest
+   that points at each store's definition and rows and reports every mismatch in
    stores, categories, suppliers, designs, products, variants and SKUs (prices
    and attributes included). It is read-only, exits nonzero on any mismatch,
-   supports `--json` and `--ignore-extra`, and excludes images.
+   supports `--json` and `--ignore-extra`, and excludes images. The manifest
+   format is `catalog.import-manifest` in `docs/contracts/catalog.md`.
 7. Photos from the local database are not migrated; they are taken in
    production. The `sku,quantity` stock sheets are imported in Phase 5.
 
