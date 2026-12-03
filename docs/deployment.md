@@ -251,6 +251,13 @@ host's `/proc/meminfo`, and sends straight to the Telegram bot and chat named by
 extra container. Leaving either Telegram variable empty makes a crossed
 threshold fail loudly in the cron log instead of silently dropping the alert.
 
+The disk reading is the filesystem behind the container's `/`, which is the one
+holding Docker's data root (`/var/lib/docker`). That is the VPS disk only because
+the VPS has a single data filesystem: `/` on `/dev/sda1`, holding Docker's data
+root and with it every volume, Postgres included (checked 2026-12-03 with `df -h` and
+`docker info --format '{{.DockerRootDir}}'`). If a second disk or partition is
+ever added for volumes or backups, this alert stops covering it (#290).
+
 The VPS hosts both staging and production, so the cron entry targets the
 production `api` container directly through its Compose labels instead of a
 working directory. Dokploy gives each Compose project its own project name
