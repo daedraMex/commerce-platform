@@ -98,18 +98,22 @@ def test_api_and_console_have_traefik_routers():
         assert service_labels["traefik.enable"] == "true"
         assert service_labels["traefik.docker.network"] == "dokploy-network"
 
-        rule_keys = [
-            key
-            for key in service_labels
-            if key.startswith("traefik.http.routers.") and key.endswith(".rule")
-        ]
-        assert len(rule_keys) == 1
-        prefix = rule_keys[0][len("traefik.http.routers.") : -len(".rule")]
-        assert prefix.endswith(f"-{name}")
-        assert "Host(" in service_labels[rule_keys[0]]
+        prefix = f"${{COMPOSE_PROJECT_NAME}}-{name}"
+        assert "Host(" in service_labels[f"traefik.http.routers.{prefix}.rule"]
         assert service_labels[f"traefik.http.routers.{prefix}.entrypoints"] == "websecure"
         assert service_labels[f"traefik.http.routers.{prefix}.tls.certresolver"] == "letsencrypt"
         assert service_labels[f"traefik.http.services.{prefix}.loadbalancer.server.port"] == port
+
+
+def test_api_has_a_label_router_for_the_label_host():
+    service_labels = labels(load_services()["api"])
+    prefix = "${COMPOSE_PROJECT_NAME}-label"
+    rule = service_labels[f"traefik.http.routers.{prefix}.rule"]
+
+    assert rule == "Host(`${LABEL_HOST:-${API_DOMAIN:-disabled.invalid}}`)"
+    assert service_labels[f"traefik.http.routers.{prefix}.entrypoints"] == "websecure"
+    assert service_labels[f"traefik.http.routers.{prefix}.tls.certresolver"] == "letsencrypt"
+    assert service_labels[f"traefik.http.services.{prefix}.loadbalancer.server.port"] == "8000"
 
 
 def test_traefik_router_and_service_names_are_unique_per_environment():

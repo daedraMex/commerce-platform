@@ -74,6 +74,14 @@ suspension (verified 26 November 2026, 24–48 h).
   labels Dokploy expects; no second proxy. Router and service names are
   namespaced with the Compose project name (`${COMPOSE_PROJECT_NAME}`), because
   both environments share one Traefik and fixed names like `api` would collide.
+- The `api` service publishes two routers: `${COMPOSE_PROJECT_NAME}-api` for
+  `API_DOMAIN` and `${COMPOSE_PROJECT_NAME}-label` for `LABEL_HOST`, the printed
+  QR label links, both pointing at port 8000. Production sets
+  `LABEL_HOST=q.berlekgroup.com` (covered by `ALLOWED_HOSTS`). Staging exposes no
+  label host, so it leaves `LABEL_HOST` empty; the label router then falls back
+  to that project's `API_DOMAIN` (and to `disabled.invalid` when that is also
+  unset), so the compose file still validates and no certificate is requested
+  for a host that does not exist.
 - The API healthcheck sends `Host: $API_DOMAIN`, so a `DISALLOWED_HOST` response
   cannot mark a healthy container unhealthy when `ALLOWED_HOSTS` omits loopback.
 - Dokploy pulls the images from private GHCR with a read-only `read:packages`
