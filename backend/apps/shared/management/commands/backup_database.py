@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 import tempfile
-from datetime import UTC, timedelta
+from datetime import UTC
 from pathlib import Path
 
 import boto3
@@ -23,9 +23,6 @@ PREDEPLOY = "predeploy"
 PRODUCTION = "production"
 STAGING = "staging"
 
-RETENTION_DAYS = {DAILY: 30, MONTHLY: 365, PREDEPLOY: 30}
-STAGING_RETENTION_DAYS = {DAILY: 7}
-
 UNSAFE_VERSION_CHARACTERS = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -35,11 +32,9 @@ def current_time():
 
 def normalize_environment(value):
     environment = str(value or "").strip().lower()
-    if environment in {PRODUCTION, "prod"}:
-        return PRODUCTION
-    if environment in {STAGING, "stage"}:
-        return STAGING
-    raise CommandError("BACKUP_ENVIRONMENT must be production or staging.")
+    if environment in {PRODUCTION, STAGING}:
+        return environment
+    raise CommandError("BACKUP_ENVIRONMENT must be set to production or staging.")
 
 
 def prefixes_for(mode, environment, day):
@@ -53,12 +48,6 @@ def prefixes_for(mode, environment, day):
     if day == 1:
         prefixes.append(MONTHLY)
     return prefixes
-
-
-def retention_days(prefix, environment):
-    if environment == STAGING:
-        return STAGING_RETENTION_DAYS.get(prefix)
-    return RETENTION_DAYS[prefix]
 
 
 def safe_version(app_version):
@@ -158,44 +147,14 @@ def create_s3_client():
     return boto3.client(
         "s3",
         endpoint_url=settings.R2_ENDPOINT_URL or None,
-        aws_access_key_id=settings.R2_ACCESS_KEY_ID or None,
-        aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY or None,
+        aws_access_key_id=settings.R2_BACKUP_ACCESS_KEY_ID or None,
+        aws_secret_access_key=settings.R2_BACKUP_SECRET_ACCESS_KEY or None,
         region_name=settings.R2_REGION_NAME,
     )
 
 
 def upload_file(client, bucket, key, path):
     client.upload_file(str(path), bucket, key)
-
-
-def list_objects(client, bucket, prefix):
-    objects = []
-    continuation_token = None
-    while True:
-        arguments = {"Bucket": bucket, "Prefix": f"{prefix}/"}
-        if continuation_token:
-            arguments["ContinuationToken"] = continuation_token
-        response = client.list_objects_v2(**arguments)
-        objects.extend(response.get("Contents", []))
-        if not response.get("IsTruncated"):
-            return objects
-        continuation_token = response.get("NextContinuationToken")
-
-
-def prune_prefix(client, bucket, prefix, *, retain_days, now):
-    cutoff = now - timedelta(days=retain_days)
-    stale = [
-        item["Key"]
-        for item in list_objects(client, bucket, prefix)
-        if item["LastModified"] < cutoff
-    ]
-    for start in range(0, len(stale), 1000):
-        batch = stale[start : start + 1000]
-        client.delete_objects(
-            Bucket=bucket,
-            Delete={"Objects": [{"Key": key} for key in batch]},
-        )
-    return stale
 
 
 class Command(BaseCommand):
@@ -208,16 +167,8 @@ class Command(BaseCommand):
             default=DAILY,
             help="daily for the cron backup, predeploy before production migrations.",
         )
-        parser.add_argument(
-            "--predeploy",
-            action="store_true",
-            help="Alias for --mode predeploy.",
-        )
 
-    def handle(self, *args, mode=DAILY, predeploy=False, **options):
-        if predeploy:
-            mode = PREDEPLOY
-
+    def handle(self, *args, mode=DAILY, **options):
         bucket = str(settings.R2_BACKUP_BUCKET_NAME or "").strip()
         recipient = str(settings.BACKUP_AGE_RECIPIENT or "").strip()
         environment = normalize_environment(settings.BACKUP_ENVIRONMENT)
@@ -225,6 +176,11 @@ class Command(BaseCommand):
             raise CommandError("R2_BACKUP_BUCKET_NAME must be set to upload backups.")
         if not recipient:
             raise CommandError("BACKUP_AGE_RECIPIENT must be set to encrypt backups.")
+        if not settings.R2_BACKUP_ACCESS_KEY_ID or not settings.R2_BACKUP_SECRET_ACCESS_KEY:
+            raise CommandError(
+                "R2_BACKUP_ACCESS_KEY_ID and R2_BACKUP_SECRET_ACCESS_KEY must be set "
+                "to upload backups."
+            )
 
         now = current_time()
         timestamp = now.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
@@ -258,12 +214,3 @@ class Command(BaseCommand):
                     )
                     upload_file(client, bucket, key, path)
                     self.stdout.write(f"Uploaded {key}")
-                days = retention_days(prefix, environment)
-                if days is not None:
-                    prune_prefix(
-                        client,
-                        bucket,
-                        prefix,
-                        retain_days=days,
-                        now=now,
-                    )

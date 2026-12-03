@@ -14,8 +14,6 @@ NOW = datetime(2026, 12, 1, 9, 30, tzinfo=UTC)
 class FakeS3:
     def __init__(self):
         self.uploads = []
-        self.objects = {}
-        self.deleted = []
 
     def upload_file(self, filename, bucket, key):
         path = Path(filename)
@@ -28,23 +26,6 @@ class FakeS3:
                 "siblings": sorted(item.name for item in path.parent.iterdir()),
             }
         )
-        self.objects[key] = {
-            "LastModified": NOW,
-            "content": path.read_bytes(),
-        }
-
-    def list_objects_v2(self, Bucket, Prefix, ContinuationToken=None):
-        contents = [
-            {"Key": key, "LastModified": value["LastModified"]}
-            for key, value in self.objects.items()
-            if key.startswith(Prefix)
-        ]
-        return {"Contents": contents, "IsTruncated": False}
-
-    def delete_objects(self, Bucket, Delete):
-        for item in Delete["Objects"]:
-            self.deleted.append(item["Key"])
-            self.objects.pop(item["Key"], None)
 
 
 class FakePipeline:
@@ -74,13 +55,15 @@ class FakePipeline:
 @pytest.fixture
 def configured(settings):
     settings.R2_BACKUP_BUCKET_NAME = "berlek-backups-test"
+    settings.R2_BACKUP_ACCESS_KEY_ID = "backup-access-key"
+    settings.R2_BACKUP_SECRET_ACCESS_KEY = "backup-secret-key"
     settings.BACKUP_AGE_RECIPIENT = "age1testrecipient"
     settings.BACKUP_ENVIRONMENT = "production"
     settings.APP_VERSION = "1.2.3"
     settings.R2_REGION_NAME = "auto"
     settings.R2_ENDPOINT_URL = "https://r2.example.com"
-    settings.R2_ACCESS_KEY_ID = "access-key"
-    settings.R2_SECRET_ACCESS_KEY = "secret-key"
+    settings.R2_ACCESS_KEY_ID = "media-access-key"
+    settings.R2_SECRET_ACCESS_KEY = "media-secret-key"
 
 
 @pytest.fixture
@@ -136,41 +119,14 @@ def test_predeploy_mode_writes_only_the_predeploy_prefix(configured, pipeline):
     assert keys(pipeline, "monthly/") == []
 
 
-def test_predeploy_flag_is_an_alias_for_the_mode(configured, pipeline):
-    run_command(predeploy=True)
-
-    assert keys(pipeline, "predeploy/")
-    assert keys(pipeline, "daily/") == []
-
-
-def test_staging_writes_only_daily_and_prunes_before_seven_days(configured, pipeline, settings):
+def test_staging_writes_only_daily_even_on_the_first_day(configured, pipeline, settings):
     settings.BACKUP_ENVIRONMENT = "staging"
-    old_key = "daily/20261120T000000Z-1.2.3-database.dump.age"
-    recent_key = "daily/20261129T000000Z-1.2.3-database.dump.age"
-    monthly_key = "monthly/20261101T000000Z-1.2.3-database.dump.age"
-    pipeline.client.objects[old_key] = {
-        "LastModified": NOW - timedelta(days=8),
-        "content": b"old",
-    }
-    pipeline.client.objects[recent_key] = {
-        "LastModified": NOW - timedelta(days=2),
-        "content": b"recent",
-    }
-    pipeline.client.objects[monthly_key] = {
-        "LastModified": NOW - timedelta(days=400),
-        "content": b"monthly",
-    }
 
     run_command()
 
     assert keys(pipeline, "daily/")
     assert keys(pipeline, "monthly/") == []
     assert keys(pipeline, "predeploy/") == []
-    assert old_key in pipeline.client.deleted
-    assert recent_key in pipeline.client.objects
-    assert monthly_key in pipeline.client.objects
-    remaining_daily = [key for key in pipeline.client.objects if key.startswith("daily/")]
-    assert len(remaining_daily) == 3
 
 
 def test_staging_rejects_predeploy_backups(configured, pipeline, settings):
@@ -238,7 +194,25 @@ def test_pg_dumpall_gets_the_database_as_the_default_database_not_a_connection_s
     assert globals_dump[globals_dump.index("--username") + 1] == "berlek"
 
 
-def test_missing_bucket_or_recipient_fails_loudly(configured, pipeline, settings):
+def test_backup_client_uses_the_dedicated_backup_credentials(configured, monkeypatch):
+    captured = {}
+
+    def fake_client(service, **kwargs):
+        captured["service"] = service
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(backups.boto3, "client", fake_client)
+
+    backups.create_s3_client()
+
+    assert captured["service"] == "s3"
+    assert captured["aws_access_key_id"] == "backup-access-key"
+    assert captured["aws_secret_access_key"] == "backup-secret-key"
+    assert captured["endpoint_url"] == "https://r2.example.com"
+
+
+def test_missing_bucket_recipient_or_credentials_fails_loudly(configured, pipeline, settings):
     settings.R2_BACKUP_BUCKET_NAME = ""
 
     with pytest.raises(CommandError, match="R2_BACKUP_BUCKET_NAME"):
@@ -250,11 +224,27 @@ def test_missing_bucket_or_recipient_fails_loudly(configured, pipeline, settings
     with pytest.raises(CommandError, match="BACKUP_AGE_RECIPIENT"):
         run_command()
 
+    settings.BACKUP_AGE_RECIPIENT = "age1testrecipient"
+    settings.R2_BACKUP_ACCESS_KEY_ID = ""
+
+    with pytest.raises(CommandError, match="R2_BACKUP_ACCESS_KEY_ID"):
+        run_command()
+
     assert pipeline.client.uploads == []
 
 
-def test_unknown_environment_fails_loudly(configured, pipeline, settings):
-    settings.BACKUP_ENVIRONMENT = "somewhere"
+def test_missing_environment_fails_loudly(configured, pipeline, settings):
+    settings.BACKUP_ENVIRONMENT = ""
+
+    with pytest.raises(CommandError, match="BACKUP_ENVIRONMENT"):
+        run_command()
+
+    assert pipeline.client.uploads == []
+
+
+@pytest.mark.parametrize("environment", ["somewhere", "prod", "stage"])
+def test_unknown_or_aliased_environment_fails_loudly(configured, pipeline, settings, environment):
+    settings.BACKUP_ENVIRONMENT = environment
 
     with pytest.raises(CommandError, match="BACKUP_ENVIRONMENT"):
         run_command()
