@@ -43,7 +43,6 @@ def crop_ratio(
     """Pick the target ratio: contour and group photos are 4:5; rectangles follow the source."""
     kind = SubmissionKind(kind)
     if kind in (SubmissionKind.GROUP, SubmissionKind.CONTOUR):
-        _size_ratio(size)
         return FALLBACK_CROP_RATIO
 
     photographed = _size_ratio(size)
