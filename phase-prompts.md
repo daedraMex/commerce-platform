@@ -264,8 +264,8 @@ Goal: staff turn one or more phone photos of products into catalog images.
   Idempotency-Key, submission status and preview, apply, retry, redo and discard.
 - Celery processing: rectangle photos are straightened from four staff-tapped corners
   and cropped to the photographed size's ratio; rectangle categories without dimensions
-  keep the quad's ratio; contour products use a shared draggable crop frame with the
-  size's ratio and fall back to 4:5; group photos are always 4:5 and link one Media as a
+  keep the quad's ratio; contour products use a shared draggable crop frame and are
+  always 4:5, whatever the photographed size; group photos are always 4:5 and link one Media as a
   gallery image to many products.
 - No ML in Phase 4b: no background removal. Light correction is deterministic gray-world
   white balance with capped gains and a small autocontrast cutoff, staff can switch it

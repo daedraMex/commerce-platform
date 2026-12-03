@@ -27,12 +27,9 @@ def test_a_group_photo_is_always_four_by_five():
     assert FALLBACK_CROP_RATIO == AspectRatio(4, 5)
 
 
-def test_a_contour_photo_uses_the_photographed_size_ratio():
-    assert crop_ratio(kind=SubmissionKind.CONTOUR, size=SIZE) == AspectRatio(210, 160)
-
-
-def test_a_contour_photo_without_a_size_falls_back_to_four_by_five():
-    assert crop_ratio(kind=SubmissionKind.CONTOUR) == FALLBACK_CROP_RATIO
+@pytest.mark.parametrize("size", [None, SIZE, (60.0, 80.0), (80.0, 60.0)])
+def test_a_contour_photo_is_always_four_by_five(size):
+    assert crop_ratio(kind=SubmissionKind.CONTOUR, size=size) == FALLBACK_CROP_RATIO
 
 
 def test_a_rectangle_photo_uses_the_photographed_size_ratio():

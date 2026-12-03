@@ -197,9 +197,10 @@ individuales o grupales.
 original privado y preview autorizado; página para celular en Quetzal, la consola de staff
 (ADR-0026), con inicio de sesión BFF (ADR-0027), tienda en la URL y menú por permisos; subida
 multipart con HEIC a JPEG, orientación EXIF aplicada y metadata eliminada; foto individual con
-cuatro esquinas y recorte rectificado; productos de contorno con marco de recorte rectangular;
-foto grupal 4:5 enlazada a varios productos; procesamiento en Celery que endereza, recorta a la
-proporción de la talla fotografiada y corrige la luz de forma determinista (sin eliminación de fondo
+cuatro esquinas y recorte rectificado; productos de contorno con marco de recorte 4:5;
+foto grupal 4:5 enlazada a varios productos; procesamiento en Celery que endereza, recorta las
+fotos rectangulares a la proporción de la talla fotografiada (las de contorno y las grupales
+siempre a 4:5) y corrige la luz de forma determinista (sin eliminación de fondo
 con ML); renditions 320/800 WebP con claves derivadas; idempotencia por tienda y creador;
 `ProductMedia.is_active`; `packages/api-client` generado con orval; `GET /api/v1/me/`;
 `Store.accent_color`.
