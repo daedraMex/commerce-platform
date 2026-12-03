@@ -1,7 +1,11 @@
+import json
 from decimal import Decimal
 from urllib.parse import quote
 
 import pytest
+from django.contrib.staticfiles.storage import staticfiles_storage
+from django.core.management import call_command
+from django.test import override_settings
 
 from apps.catalog.models import Category, Product, ProductVariant
 from apps.stores.models import Store
@@ -251,6 +255,14 @@ def label_host(settings):
     return LABEL_HOST
 
 
+@pytest.fixture
+def collected_static(tmp_path):
+    static_root = tmp_path / "staticfiles"
+    with override_settings(DEBUG=False, STATIC_ROOT=static_root):
+        call_command("collectstatic", "--noinput", verbosity=0)
+        yield static_root
+
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -303,6 +315,17 @@ def test_the_label_host_serves_only_label_routes(client, label_host, path):
     assert "Django administration" not in body
     assert "Home" not in body
     assert "wa.me" not in body
+
+
+def test_the_label_host_serves_collected_static_files(client, label_host, collected_static):
+    manifest = json.loads((collected_static / "staticfiles.json").read_text(encoding="utf-8"))
+    url = staticfiles_storage.url("admin/css/base.css")
+
+    response = client.get(url, HTTP_HOST=label_host)
+
+    assert manifest["paths"]["admin/css/base.css"] in url
+    assert response.status_code == 200
+    assert response["Content-Type"].startswith("text/css")
 
 
 def test_another_host_never_answers_a_label_link(client, label_host):
