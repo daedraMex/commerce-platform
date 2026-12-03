@@ -1,4 +1,5 @@
 import math
+from pathlib import Path
 
 import pytest
 
@@ -51,6 +52,12 @@ def test_a_rectangle_photo_without_a_size_or_corners_is_rejected():
     assert error.value.code == "crop_missing_source"
 
 
+@pytest.mark.parametrize("kind", [SubmissionKind.GROUP, SubmissionKind.CONTOUR])
+@pytest.mark.parametrize("size", [(0, 80), (-1, 80), ("a", 80), (80, 80, 80)])
+def test_a_group_or_contour_photo_ignores_an_invalid_photographed_size(kind, size):
+    assert crop_ratio(kind=kind, size=size) == FALLBACK_CROP_RATIO
+
+
 @pytest.mark.parametrize(
     "size",
     [
@@ -63,11 +70,22 @@ def test_a_rectangle_photo_without_a_size_or_corners_is_rejected():
         (True, 160),
     ],
 )
-def test_an_invalid_photographed_size_is_rejected(size):
+def test_an_invalid_photographed_size_is_rejected_for_a_rectangle(size):
     with pytest.raises(InvalidPhotographedSize) as error:
-        crop_ratio(kind=SubmissionKind.CONTOUR, size=size)
+        crop_ratio(kind=SubmissionKind.RECTANGLE, size=size)
 
     assert error.value.code == "crop_invalid_size"
+
+
+def test_adr_0028_amendment_says_group_and_contour_ignore_an_invalid_size():
+    adr = Path(__file__).resolve().parents[4] / "docs" / "adr" / "0028-catalog-photo-pipeline.md"
+    text = adr.read_text(encoding="utf-8")
+    marker = "## Amendment (2026-12-02)"
+    amendment = text[text.index(marker) :].lower()
+
+    assert "group" in amendment
+    assert "contour" in amendment
+    assert "invalid" in amendment
 
 
 def test_fitting_a_square_to_four_by_five_crops_the_sides():
