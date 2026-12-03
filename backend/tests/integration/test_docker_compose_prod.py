@@ -1,0 +1,148 @@
+from pathlib import Path
+
+import yaml
+
+COMPOSE_FILE = Path(__file__).resolve().parents[3] / "docker-compose.prod.yml"
+
+EXPECTED_SERVICES = {
+    "api",
+    "worker",
+    "beat",
+    "console",
+    "migrate",
+    "postgres",
+    "redis",
+}
+BACKEND_SERVICES = {"api", "worker", "beat", "migrate"}
+
+
+def load_services():
+    return yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))["services"]
+
+
+def command_text(service):
+    command = service.get("command", "")
+    if isinstance(command, str):
+        return command
+    return "\n".join(str(part) for part in command)
+
+
+def labels(service):
+    raw = service["labels"]
+    if isinstance(raw, dict):
+        return raw
+    return dict(label.split("=", 1) for label in raw)
+
+
+def test_compose_has_the_expected_services():
+    assert set(load_services()) == EXPECTED_SERVICES
+
+
+def test_postgres_redis_and_web_services_publish_no_host_ports():
+    services = load_services()
+
+    for name in EXPECTED_SERVICES:
+        assert not services[name].get("ports"), f"{name} must not publish a host port"
+
+    assert services["api"]["expose"] == ["8000"]
+    assert services["console"]["expose"] == ["3000"]
+
+
+def test_every_service_has_a_memory_limit():
+    for name, service in load_services().items():
+        assert service.get("mem_limit"), f"{name} has no mem_limit"
+        limits = service.get("deploy", {}).get("resources", {}).get("limits", {})
+        assert limits.get("memory"), f"{name} has no deploy memory limit"
+
+
+def test_api_worker_and_beat_share_the_backend_image():
+    services = load_services()
+    images = {services[name]["image"] for name in BACKEND_SERVICES}
+
+    assert len(images) == 1
+
+
+def test_migrations_run_once_before_api_worker_and_beat():
+    services = load_services()
+    migrate = services["migrate"]
+
+    assert "migrate" in command_text(migrate)
+    assert migrate["restart"] == "no"
+
+    for name in {"api", "worker", "beat"}:
+        dependency = services[name]["depends_on"]["migrate"]
+        assert dependency["condition"] == "service_completed_successfully"
+
+    for name in {"worker", "beat"}:
+        command = command_text(services[name])
+        assert "worker" in command or "beat" in command
+        assert "migrate" not in command
+
+
+def test_all_services_join_the_dokploy_network():
+    compose = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
+    services = compose["services"]
+
+    assert compose["networks"]["dokploy-network"]["external"] is True
+    assert compose["networks"]["dokploy-network"]["name"] == "dokploy-network"
+
+    for name, service in services.items():
+        assert "dokploy-network" in service["networks"], f"{name} is off dokploy-network"
+
+
+def test_api_and_console_have_traefik_routers():
+    services = load_services()
+
+    for name, port in (("api", "8000"), ("console", "3000")):
+        service_labels = labels(services[name])
+        assert service_labels["traefik.enable"] == "true"
+        assert service_labels["traefik.docker.network"] == "dokploy-network"
+
+        rule_keys = [
+            key
+            for key in service_labels
+            if key.startswith("traefik.http.routers.") and key.endswith(".rule")
+        ]
+        assert len(rule_keys) == 1
+        prefix = rule_keys[0][len("traefik.http.routers.") : -len(".rule")]
+        assert prefix.endswith(f"-{name}")
+        assert "Host(" in service_labels[rule_keys[0]]
+        assert service_labels[f"traefik.http.routers.{prefix}.entrypoints"] == "websecure"
+        assert service_labels[f"traefik.http.routers.{prefix}.tls.certresolver"] == "letsencrypt"
+        assert service_labels[f"traefik.http.services.{prefix}.loadbalancer.server.port"] == port
+
+
+def test_traefik_router_and_service_names_are_unique_per_environment():
+    services = load_services()
+
+    for name in ("api", "console"):
+        for key in labels(services[name]):
+            if key.startswith("traefik.http.routers.") or key.startswith("traefik.http.services."):
+                assert "${" in key, f"{key} is the same in staging and production"
+
+
+def test_api_healthcheck_sends_a_host_allowed_by_allowed_hosts():
+    api = load_services()["api"]
+    test = api["healthcheck"]["test"]
+    command = test if isinstance(test, str) else " ".join(test)
+    environment = api["environment"]
+    allowed = str(environment.get("ALLOWED_HOSTS", ""))
+    sends_host_header = "-H" in command or "--header" in command
+    host_allowed = "127.0.0.1" in allowed or "localhost" in allowed
+    uses_loopback = "127.0.0.1" in command or "localhost" in command
+
+    assert (not uses_loopback) or sends_host_header or host_allowed
+    assert "Host:" in command
+
+
+def test_every_service_has_a_healthcheck():
+    for name, service in load_services().items():
+        assert service.get("healthcheck", {}).get("test"), f"{name} has no healthcheck"
+
+
+def test_every_service_rotates_json_logs():
+    for service in load_services().values():
+        logging = service["logging"]
+        assert logging["driver"] == "json-file"
+        assert logging["options"]["max-size"] == "10m"
+        assert logging["options"]["max-file"] == "3"
