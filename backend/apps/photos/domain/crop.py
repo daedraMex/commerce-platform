@@ -40,16 +40,15 @@ def crop_ratio(
     size: tuple[float, float] | None = None,
     pixel_corners=None,
 ) -> AspectRatio:
-    """Pick the target ratio from the photographed size, the pixel quad or the 4:5 fallback."""
+    """Pick the target ratio: contour and group photos are 4:5; rectangles follow the source."""
     kind = SubmissionKind(kind)
-    if kind is SubmissionKind.GROUP:
+    if kind in (SubmissionKind.GROUP, SubmissionKind.CONTOUR):
+        _size_ratio(size)
         return FALLBACK_CROP_RATIO
 
     photographed = _size_ratio(size)
     if photographed is not None:
         return photographed
-    if kind is SubmissionKind.CONTOUR:
-        return FALLBACK_CROP_RATIO
     if pixel_corners is None:
         raise CropSourceMissing("A rectangle photo needs a size or its four corners.")
     return quad_aspect_ratio(pixel_corners)
