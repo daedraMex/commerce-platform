@@ -53,6 +53,72 @@ def test_image_installs_backup_tooling():
     assert "postgresql-client " not in install_line
 
 
+def test_image_collects_static_files_at_build_time():
+    collectstatic = [command for command in instructions("RUN") if "collectstatic" in command]
+
+    assert collectstatic
+    assert all("--noinput" in command for command in collectstatic)
+
+
+def test_collectstatic_uses_a_throwaway_secret_without_persisting_it():
+    collectstatic = [command for command in instructions("RUN") if "collectstatic" in command]
+
+    assert collectstatic
+    assert all("SECRET_KEY=" in command for command in collectstatic)
+    assert not any("SECRET_KEY" in value for value in instructions("ENV"))
+
+
+def test_run_instructions_do_not_use_the_chown_flag():
+    runs = instructions("RUN")
+
+    assert runs
+    assert not any(run.lower().startswith("--chown") for run in runs)
+
+
+def test_uv_sync_and_collectstatic_run_as_the_app_user():
+    lines = DOCKERFILE.read_text(encoding="utf-8").splitlines()
+    user_index = next(
+        index for index, line in enumerate(lines) if line.upper().startswith("USER APP")
+    )
+
+    for index, line in enumerate(lines):
+        if not line.upper().startswith("RUN "):
+            continue
+        if "uv sync" in line or "collectstatic" in line:
+            assert index > user_index, line
+
+
+def test_collectstatic_does_not_sync_the_dev_group_through_uv_run():
+    collectstatic = [command for command in instructions("RUN") if "collectstatic" in command]
+
+    assert collectstatic
+    assert all("uv run" not in command for command in collectstatic)
+
+
+def test_uv_sync_installs_only_frozen_production_dependencies():
+    sync = [command for command in instructions("RUN") if "uv sync" in command]
+
+    assert sync
+    assert all("--frozen" in command and "--no-dev" in command for command in sync)
+
+
+def test_image_does_not_rewrite_app_with_a_recursive_chown():
+    content = DOCKERFILE.read_text(encoding="utf-8")
+
+    assert not re.search(r"\bchown\s+-R\b", content)
+    assert re.search(r"\bchown\s+app:app\s+/app\b", content)
+
+
+def test_image_copies_the_python_project_as_the_app_user():
+    copies = instructions("COPY")
+
+    assert any(
+        "--chown=app:app" in copy and "pyproject.toml" in copy and "uv.lock" in copy
+        for copy in copies
+    )
+    assert any("--chown=app:app" in copy and copy.endswith(" .") for copy in copies)
+
+
 def test_image_takes_app_version_from_the_environment():
     content = DOCKERFILE.read_text(encoding="utf-8")
 

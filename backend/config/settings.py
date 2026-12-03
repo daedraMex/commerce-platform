@@ -103,6 +103,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "config.middleware.LabelHostMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -235,7 +236,7 @@ if R2_BUCKET_NAME:
         },
         "private": private_storage,
         "staticfiles": {
-            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+            "BACKEND": "config.whitenoise_storage.CompressedManifestStaticFilesStorage",
         },
     }
 else:
@@ -246,7 +247,7 @@ else:
         },
         "private": private_storage,
         "staticfiles": {
-            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+            "BACKEND": "config.whitenoise_storage.CompressedManifestStaticFilesStorage",
         },
     }
 
