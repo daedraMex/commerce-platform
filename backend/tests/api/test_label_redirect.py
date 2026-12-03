@@ -238,3 +238,91 @@ def test_the_admin_without_a_trailing_slash_keeps_its_slash_redirect(client):
 
     assert response.status_code == 301
     assert response.url == "/admin/"
+
+
+LABEL_HOST = "q.berlekgroup.com"
+OTHER_HOST = "api.berlekgroup.com"
+
+
+@pytest.fixture
+def label_host(settings):
+    settings.LABEL_HOST = LABEL_HOST
+    settings.ALLOWED_HOSTS = ["*"]
+    return LABEL_HOST
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/{store}/{sku}",
+        "/{store}/{sku}/",
+        "/{STORE}/{sku}",
+    ],
+)
+def test_the_label_host_keeps_serving_label_links(client, label_host, path):
+    store = make_store()
+    variant = make_variant(store)
+
+    response = client.get(
+        path.format(store=store.slug, STORE=store.slug.upper(), sku=variant.sku),
+        HTTP_HOST=label_host,
+    )
+
+    assert response.status_code == 302
+    assert response.url == whatsapp_url(
+        SHARED_NUMBER,
+        "Hola Home, me interesa FRZ-00001-MAT",
+    )
+
+
+@pytest.mark.parametrize(
+    "host", ["Q.BerlekGroup.com", f"{LABEL_HOST}:443", "Q.BerlekGroup.com:443"]
+)
+def test_the_label_host_matching_ignores_case_and_port(client, label_host, host):
+    store = make_store()
+    variant = make_variant(store)
+
+    response = client.get(f"/{store.slug}/{variant.sku}", HTTP_HOST=host)
+
+    assert response.status_code == 302
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/admin/", "/admin", "/api/v1/health/live/", "/media/x", "/static/x"],
+)
+def test_the_label_host_serves_only_label_routes(client, label_host, path):
+    make_store(slug="home", name="Home")
+
+    response = client.get(path, HTTP_HOST=label_host)
+
+    assert response.status_code == 404
+    assert response["X-Robots-Tag"] == "noindex"
+    body = response.content.decode()
+    assert "Producto no disponible" in body
+    assert "Django administration" not in body
+    assert "Home" not in body
+    assert "wa.me" not in body
+
+
+def test_another_host_never_answers_a_label_link(client, label_host):
+    store = make_store()
+    variant = make_variant(store)
+
+    response = client.get(f"/{store.slug}/{variant.sku}", HTTP_HOST=OTHER_HOST)
+
+    assert response.status_code == 404
+    assert "wa.me" not in response.content.decode()
+
+
+def test_the_admin_still_works_on_another_host(admin_client, label_host):
+    response = admin_client.get("/admin/", HTTP_HOST=OTHER_HOST)
+
+    assert response.status_code == 200
+
+
+def test_the_api_still_works_on_another_host(client, label_host):
+    response = client.get("/api/v1/health/live/", HTTP_HOST=OTHER_HOST)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"

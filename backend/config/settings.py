@@ -9,6 +9,7 @@ from pathlib import Path
 
 import environ
 from django.core.exceptions import ImproperlyConfigured
+from django.http.request import split_domain_port, validate_host
 
 from apps.shared.domain.whatsapp import is_valid_whatsapp_number, normalize_whatsapp_number
 
@@ -23,6 +24,22 @@ environ.Env.read_env(BASE_DIR / ".env")
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
+
+# The host that serves only label links. Empty means no host restriction, so local
+# development and tests keep the label routes beside the admin and the API.
+LABEL_HOST = env("LABEL_HOST", default="").strip()
+if LABEL_HOST:
+    _label_domain, _ = split_domain_port(LABEL_HOST)
+    _allowed_domains = []
+    for _allowed in ALLOWED_HOSTS:
+        _allowed = _allowed.strip().lower()
+        if _allowed in {"", "*"} or _allowed.startswith("."):
+            _allowed_domains.append(_allowed)
+        else:
+            _domain, _ = split_domain_port(_allowed)
+            _allowed_domains.append(_domain or _allowed)
+    if not _label_domain or not validate_host(_label_domain, _allowed_domains):
+        raise ImproperlyConfigured("LABEL_HOST must be covered by ALLOWED_HOSTS.")
 
 # Reported by the liveness endpoint so a deploy can be verified.
 APP_VERSION = env("APP_VERSION", default="dev")
@@ -79,6 +96,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "config.middleware.LabelHostMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "apps.shared.interfaces.middleware.StoreHeaderMiddleware",

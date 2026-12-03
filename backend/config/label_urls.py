@@ -1,0 +1,30 @@
+from django.urls import re_path
+
+from apps.catalog.labels import label_not_found, label_redirect
+
+# Frozen label links (ADR-0035) live at the root, not under the versioned API.
+# The store segment is matched in any case and a trailing slash is accepted, so a label link
+# that a QR encoder uppercased or a browser completed still reaches its store.
+LABEL_RESERVED_PREFIXES = r"(?!(?:media|static|admin|api)(?:/|$))"
+
+
+def label_redirect_pattern():
+    return re_path(
+        rf"^{LABEL_RESERVED_PREFIXES}"
+        r"(?P<store_slug>[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)/(?P<sku>[^/]+)/?$",
+        label_redirect,
+        name="label-redirect",
+    )
+
+
+def label_not_found_pattern(*, restrict_reserved):
+    prefix = rf"^{LABEL_RESERVED_PREFIXES}" if restrict_reserved else r"^"
+    return re_path(prefix, label_not_found, name="label-not-found")
+
+
+# On the label host every path that is not a label link gets the friendly page, with no
+# admin, API, media or static routes behind it.
+urlpatterns = [
+    label_redirect_pattern(),
+    label_not_found_pattern(restrict_reserved=False),
+]

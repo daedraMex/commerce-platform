@@ -38,3 +38,37 @@ def test_a_malformed_shared_label_number_stops_the_boot(settings_module, monkeyp
 
     with pytest.raises(ImproperlyConfigured, match="LABEL_WHATSAPP_NUMBER"):
         importlib.reload(settings_module)
+
+
+def test_a_missing_label_host_stays_empty(settings_module, monkeypatch):
+    monkeypatch.delenv("LABEL_HOST", raising=False)
+
+    module = importlib.reload(settings_module)
+
+    assert module.LABEL_HOST == ""
+
+
+def test_a_label_host_covered_by_allowed_hosts_starts(settings_module, monkeypatch):
+    monkeypatch.setenv("LABEL_HOST", "q.berlekgroup.com")
+    monkeypatch.setenv("ALLOWED_HOSTS", "api.berlekgroup.com,q.berlekgroup.com")
+
+    module = importlib.reload(settings_module)
+
+    assert module.LABEL_HOST == "q.berlekgroup.com"
+
+
+def test_a_label_host_is_matched_ignoring_case_and_port(settings_module, monkeypatch):
+    monkeypatch.setenv("LABEL_HOST", "Q.BerlekGroup.com:443")
+    monkeypatch.setenv("ALLOWED_HOSTS", "q.berlekgroup.com")
+
+    module = importlib.reload(settings_module)
+
+    assert module.LABEL_HOST == "Q.BerlekGroup.com:443"
+
+
+def test_a_label_host_outside_allowed_hosts_stops_the_boot(settings_module, monkeypatch):
+    monkeypatch.setenv("LABEL_HOST", "q.berlekgroup.com")
+    monkeypatch.setenv("ALLOWED_HOSTS", "api.berlekgroup.com")
+
+    with pytest.raises(ImproperlyConfigured, match="LABEL_HOST"):
+        importlib.reload(settings_module)
