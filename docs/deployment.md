@@ -106,6 +106,12 @@ environment has its own bucket-scoped token.
 `https://media-staging.berlekgroup.com` in staging. Stored objects keep the
 `public, max-age=31536000, immutable` cache header the code sets.
 
+Django static files (the admin CSS and JavaScript, for example) are not in R2.
+The backend image runs `collectstatic` at build time into `/app/staticfiles`, and
+WhiteNoise serves them from the image with hashed filenames and a long-lived
+`Cache-Control`. Only `staticfiles` uses WhiteNoise; public media storage stays on
+R2.
+
 ## External accounts and keys (one-time)
 
 Created by the owner before the first deploy:
