@@ -293,8 +293,9 @@ to a per-store target built from a template, so the printed label never changes
 - The label host is the `LABEL_HOST` environment variable (for example
   `q.berlekgroup.com`), and it must be covered by `ALLOWED_HOSTS` or the backend
   stops at boot. When it is set, only that host serves label links: every other
-  path on it, including `admin/`, `api/`, `media/` and `static/`, gets the friendly
-  404 page, and other hosts such as `api.berlekgroup.com` never answer a label
+  path on it, including `admin/`, `api/` and `media/`, gets the friendly 404
+  page, while collected static files (the admin assets) are served from the app
+  on every host. Other hosts such as `api.berlekgroup.com` never answer a label
   link. Host matching ignores case and port. Left empty, there is no host
   restriction, which is how local development and the tests run.
 - The 6a target is WhatsApp:
@@ -363,7 +364,8 @@ Production starts empty. The operator sheet is the source of truth.
 - [ ] A photo taken in production joins the product's carousel.
 - [ ] `LABEL_WHATSAPP_NUMBER` is set in production.
 - [ ] `LABEL_HOST` is set and covered by `ALLOWED_HOSTS`; only that host serves
-  label links, and its admin, API, media and static paths return the friendly 404.
+  label links, its admin, API and media paths return the friendly 404, and
+  collected static files are served on every host.
 - [ ] `CSRF_TRUSTED_ORIGINS` is set in production and staging.
 - [ ] `q.berlekgroup.com/<store>/<SKU>` redirects and unknown links 404.
 - [ ] `api.berlekgroup.com/<store>/<SKU>` does not answer a label link.
