@@ -12,6 +12,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.http.request import split_domain_port, validate_host
 
 from apps.shared.domain.whatsapp import is_valid_whatsapp_number, normalize_whatsapp_number
+from config.observability import init_sentry
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -43,6 +44,13 @@ if LABEL_HOST:
 
 # Reported by the liveness endpoint so a deploy can be verified.
 APP_VERSION = env("APP_VERSION", default="dev")
+
+# Error tracking (ADR-0037). Empty DSN disables Sentry, as in local development.
+SENTRY_DSN = env("SENTRY_DSN", default="")
+SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", default="")
+
+# Better Stack dead-man's-switch heartbeat pinged after each stale-photo sweep.
+BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL = env("BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL", default="")
 
 # VPS health command (apps.shared.management.commands.check_system_resources).
 # It alerts Telegram only above these percentages and stays quiet at or below them.
@@ -142,6 +150,8 @@ CELERY_BROKER_URL = REDIS_URL
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
 CELERY_TASK_EAGER_PROPAGATES = CELERY_TASK_ALWAYS_EAGER
 CELERY_TASK_IGNORE_RESULT = True
+# Keep Django's JSON logging instead of letting Celery install a text handler on the root logger.
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_BEAT_SCHEDULE = {
     "sweep-stale-photo-processing": {
         "task": "apps.photos.tasks.sweep_stale_photo_processing",
@@ -257,8 +267,18 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {"apps": {"handlers": ["console"], "level": "INFO"}},
+    "formatters": {"json": {"()": "config.logging.JSONFormatter"}},
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "stream": "ext://sys.stdout",
+        }
+    },
+    "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {
+        "apps": {"handlers": ["console"], "level": "INFO", "propagate": False},
+    },
 }
 
 REST_FRAMEWORK = {
@@ -298,3 +318,7 @@ SPECTACULAR_SETTINGS = {
         "CheckStatus": [("ok", "ok"), ("error", "error")],
     },
 }
+
+# Explicit values, because reading the lazy settings object while settings is being
+# imported would recurse into this module.
+init_sentry(dsn=SENTRY_DSN, release=APP_VERSION, environment=SENTRY_ENVIRONMENT)

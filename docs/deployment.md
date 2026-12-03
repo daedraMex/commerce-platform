@@ -172,6 +172,9 @@ logical PostgreSQL dump kept off the VPS.
   throwaway Postgres of the same major version (read from
   `docker-compose.prod.yml`), runs `migrate --check` and a row-count smoke
   check, and alerts Telegram on failure. It uses a read-only bucket token.
+- The daily backup script reports a failure with
+  `python manage.py notify_operational_failure --event backup --detail <reason>`,
+  which posts to the same Telegram bot and chat as the other operational alerts.
 - A restored database without `CREDENTIALS_ENCRYPTION_KEYS` loses stored
   integration credentials. No credentials exist in 6a; this is a Phase 6
   checklist item.
@@ -227,9 +230,13 @@ the same digest points at either environment when these values change.
 ## Observability
 
 - **Sentry** (Django, Celery, Quetzal) reports errors; Telegram alerts fire only
-  for new issues and regressions, not every event. PII is off.
+  for new issues and regressions, not every event. PII is off. The backend reads
+  `SENTRY_DSN` and `SENTRY_ENVIRONMENT` and tags every event with
+  `release=APP_VERSION`.
 - **Better Stack** monitors the API readiness endpoint and Quetzal, and holds
   dead-man's-switch heartbeats for the Celery beat sweep and the daily backup.
+  The backend pings `BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL` after each
+  successful stale-photo sweep.
 - **Telegram** (one bot, one chat) receives: new/regression Sentry issue, API or
   Quetzal down, beat or backup missed, weekly restore-test failure, deploy
   result, and disk above 80% or memory above 90%.
