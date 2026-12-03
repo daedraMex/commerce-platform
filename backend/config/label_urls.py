@@ -23,7 +23,8 @@ def label_not_found_pattern(*, restrict_reserved):
 
 
 # On the label host every path that is not a label link gets the friendly page, with no
-# admin, API, media or static routes behind it.
+# admin, API or media routes behind it. Collected static files never reach this URLconf:
+# WhiteNoise serves them from the app on every host.
 urlpatterns = [
     label_redirect_pattern(),
     label_not_found_pattern(restrict_reserved=False),
