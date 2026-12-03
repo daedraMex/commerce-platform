@@ -241,6 +241,13 @@ The Django backend serves the `q.` host. `GET /<store>/<SKU>` returns a **302**
 to a per-store target built from a template, so the printed label never changes
 (ADR-0035).
 
+- The label host is the `LABEL_HOST` environment variable (for example
+  `q.berlekgroup.com`), and it must be covered by `ALLOWED_HOSTS` or the backend
+  stops at boot. When it is set, only that host serves label links: every other
+  path on it, including `admin/`, `api/`, `media/` and `static/`, gets the friendly
+  404 page, and other hosts such as `api.berlekgroup.com` never answer a label
+  link. Host matching ignores case and port. Left empty, there is no host
+  restriction, which is how local development and the tests run.
 - The 6a target is WhatsApp:
   `https://wa.me/<number>?text=<urlencoded text>`, where the text is
   `Hola <store name>, me interesa <SKU>` and the SKU is URL-encoded. Each store
@@ -250,8 +257,7 @@ to a per-store target built from a template, so the printed label never changes
   malformed value stops the backend at boot. Left empty, every label of a store
   without its own number gets the 404 page, so set it before the first scan.
 - The store segment of the link is matched in any case and a trailing slash is
-  accepted. Any other root path outside `admin/`, `api/`, `media/` and `static/`
-  gets the same 404 page.
+  accepted. On the label host, any other root path gets the same 404 page.
 - Unknown or inactive stores and SKUs get a minimal friendly **404** page
   ("producto no disponible", plus the store name and link for a known store),
   `noindex`, with no data leak.
@@ -307,8 +313,11 @@ Production starts empty. The operator sheet is the source of truth.
 - [ ] The imported catalog matches its sheets (`verify_catalog_import` clean).
 - [ ] A photo taken in production joins the product's carousel.
 - [ ] `LABEL_WHATSAPP_NUMBER` is set in production.
+- [ ] `LABEL_HOST` is set and covered by `ALLOWED_HOSTS`; only that host serves
+  label links, and its admin, API, media and static paths return the friendly 404.
 - [ ] `CSRF_TRUSTED_ORIGINS` is set in production and staging.
 - [ ] `q.berlekgroup.com/<store>/<SKU>` redirects and unknown links 404.
+- [ ] `api.berlekgroup.com/<store>/<SKU>` does not answer a label link.
 - [ ] Alerts reach Telegram (down, missed heartbeat, backup failure).
 - [ ] A restore test restores the newest production dump.
 - [ ] Dokploy dashboard `:3000` confirmed closed from outside.

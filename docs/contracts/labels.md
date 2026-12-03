@@ -10,7 +10,7 @@ one updates this file and every consumer in the same pull request.
 
 | | |
 |---|---|
-| Route | `GET /<store>/<SKU>` at the site root, not under `/api/v1/`, with an optional trailing slash; the reserved `media`, `static`, `admin` and `api` names are not label stores, with or without a trailing slash |
+| Route | `GET /<store>/<SKU>` at the site root, not under `/api/v1/`, with an optional trailing slash; the reserved `media`, `static`, `admin` and `api` names are not label stores, with or without a trailing slash. When `LABEL_HOST` is set, only that host serves label links (matching ignores case and port), every other path on it gets the friendly 404 page, and any other host never answers a label link; when empty there is no host restriction |
 | Store | The path segment is the store slug, matched in any case; only an active store answers |
 | SKU | The last path segment is the variant SKU, matched ignoring case |
 | Visible variant | The variant, its product and its category must be active, and the variant must belong to the store in the path |
