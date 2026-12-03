@@ -44,14 +44,17 @@ the AWS CLI (`amazon/aws-cli`): the public bucket gets an anonymous
 production are unchanged and still use R2. The private bucket remains platform
 infrastructure, not a per-store credential, so ADR-0020 still does not apply.
 
-## Amendment (2026-12-02): contour photos are always 4:5
+## Amendment (2026-12-02): contour and group photos are always 4:5
 
 A photographed size describes the photo of a rectangle product, which fills its
 frame, such as a blanket. A contour product sits on a background inside the
-frame, so its physical size does not describe the published crop. Contour photos
-therefore use 4:5 like group photos, whatever size the photographed variant has,
-while rectangle photos keep following the photographed size (or the quad's
-ratio when the category has no size dimensions). This matches the individual
-flow, which locks every contour frame to 4:5 (#246), so the worker can no longer
-shrink that frame to another ratio and cut off parts of the product (#242).
+frame, so its physical size does not describe the published crop. Contour and
+group photos therefore use 4:5, whatever size the photographed variant has, and
+they ignore the photographed size entirely, including an invalid one (zero,
+negative, or not a pair): a malformed size never fails the processing of a crop
+that never uses it. Only rectangle photos read and validate the photographed
+size, still following its ratio (or the quad's ratio when the category has no
+size dimensions). This matches the individual flow, which locks every contour
+frame to 4:5 (#246), so the worker can no longer shrink that frame to another
+ratio and cut off parts of the product (#242).
 
