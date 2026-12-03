@@ -79,7 +79,6 @@ def test_is_protected_path_covers_the_guarded_files_and_dirs():
 
 def test_is_protected_path_allows_normal_code():
     assert not is_protected_path("backend/apps/catalog/models.py")
-    assert not is_protected_path("docs/adr/0026-something.md")
     assert not is_protected_path("web/console/src/app/page.tsx")
 
 
@@ -157,8 +156,8 @@ def test_opencode_edit_denies_match_the_protected_lists():
         | {f"*{pattern}" for pattern in PROTECTED_NAME_PATTERNS}
         | {"*opencode*.json", "*opencode*.jsonc"}
     )
-    # Denies the guard does not mirror on purpose: env files and ADRs.
-    deny_only = {"*.env", "*.env.*", "docs/adr/*"}
+    # Denies the guard does not mirror on purpose: env files.
+    deny_only = {"*.env", "*.env.*"}
     denied = {pattern for pattern, rule in edit.items() if rule == "deny"}
     assert denied - deny_only == expected
 
@@ -272,3 +271,12 @@ def test_architecture_tests_are_protected_so_a_ticket_cannot_loosen_them():
     # import-linter's default config file holds import contracts too.
     assert is_protected_path("backend/.importlinter")
     assert not is_protected_path("backend/tests/unit/test_orders.py")
+
+
+def test_adrs_are_protected_so_a_ticket_cannot_rewrite_a_decision():
+    # The OpenCode deny alone did not stop an agent from amending ADR-0028 (#296).
+    adr = "docs/adr/0028-catalog-photo-pipeline.md"
+    assert is_protected_path(adr)
+    assert is_protected_path(adr, allow_dependencies=True)
+    assert touches_protected_paths(["backend/apps/photos/domain/crop.py", adr]) is True
+    assert not is_protected_path("docs/deployment.md")

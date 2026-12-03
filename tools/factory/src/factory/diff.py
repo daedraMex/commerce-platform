@@ -16,6 +16,8 @@ PROTECTED_PREFIXES = (
     "backend/tests/architecture/",
     "web/console/scripts/",
     ".opencode/",
+    # Decisions are the owner's: an agent once edited an ADR past the OpenCode deny (#296).
+    "docs/adr/",
 )
 PROTECTED_FILES = frozenset(
     {
