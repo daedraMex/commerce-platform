@@ -111,8 +111,8 @@ environment has its own bucket-scoped token.
 Created by the owner before the first deploy:
 
 - Six R2 buckets (two public media, two private originals, two backups) with
-  lifecycle rules: `daily/` expires after 30 days, `monthly/` after 365 days,
-  `predeploy/` after 30 days.
+  lifecycle rules: production keeps `daily/` for 30 days, `monthly/` for 365 days
+  and `predeploy/` for 30 days; staging keeps `daily/` for 7 days only.
 - Bucket-scoped R2 tokens, one set per environment.
 - An age keypair; the private key goes to the password manager and a GitHub
   secret for the restore job, the public key to the app environment.
@@ -156,12 +156,18 @@ The weekly Hostinger snapshot covers the whole VM. The restore path we test is a
 logical PostgreSQL dump kept off the VPS.
 
 - Daily `pg_dump -Fc` of the app database plus `pg_dumpall --globals-only`, at
-  03:00 America/Mexico_City.
-- Dumps are age-encrypted before upload to the environment's backup bucket.
+  03:00 America/Mexico_City, through `manage.py backup_database`.
+- Dumps are age-encrypted before upload to the environment's backup bucket. The
+  command needs `R2_BACKUP_BUCKET_NAME`, `BACKUP_AGE_RECIPIENT` and
+  `BACKUP_ENVIRONMENT` (`production` or `staging`), and reuses the R2 credentials,
+  endpoint and region already set for media.
 - Prefixes and lifecycle: `daily/` (30 days), `monthly/` (365 days, with the
   day-1 dump also written here), `predeploy/` (30 days).
-- A production deploy writes a `predeploy/` dump **before** running migrations.
-- Staging keeps 7 daily dumps only: no monthly and no restore test.
+- A production deploy writes a `predeploy/` dump **before** running migrations:
+  `manage.py backup_database --mode predeploy` (or `--predeploy`).
+- Staging keeps 7 daily dumps only: no monthly, no predeploy and no restore test.
+  The command enforces the prefix and retention rules as well as the bucket
+  lifecycle.
 - A weekly **GitHub Actions** job restores the newest production dump into a
   throwaway Postgres of the same major version (read from
   `docker-compose.prod.yml`), runs `migrate --check` and a row-count smoke

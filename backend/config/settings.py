@@ -177,9 +177,16 @@ MEDIA_RENDITION_VERSION = 1
 # Public product media. R2 in staging and production; local files in development and tests.
 R2_BUCKET_NAME = env("R2_BUCKET_NAME", default="")
 R2_PRIVATE_BUCKET_NAME = env("R2_PRIVATE_BUCKET_NAME", default="")
+R2_BACKUP_BUCKET_NAME = env("R2_BACKUP_BUCKET_NAME", default=env("BACKUP_BUCKET_NAME", default=""))
 R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID", default="")
 R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY", default="")
 R2_ENDPOINT_URL = env("R2_ENDPOINT_URL", default="")
+R2_REGION_NAME = env("R2_REGION_NAME", default="auto")
+
+# Encrypted PostgreSQL backups (manage.py backup_database, docs/deployment.md).
+# Production writes daily and monthly dumps; staging keeps seven daily dumps only.
+BACKUP_ENVIRONMENT = env("BACKUP_ENVIRONMENT", default="production")
+BACKUP_AGE_RECIPIENT = env("BACKUP_AGE_RECIPIENT", default=env("AGE_RECIPIENT", default=""))
 
 # Private originals and previews. Never under MEDIA_ROOT and never in a public URL.
 PRIVATE_MEDIA_ROOT = BASE_DIR / "private-media"
@@ -197,7 +204,7 @@ S3_STORAGE_OPTIONS = {
     "access_key": R2_ACCESS_KEY_ID,
     "secret_key": R2_SECRET_ACCESS_KEY,
     "endpoint_url": R2_ENDPOINT_URL,
-    "region_name": env("R2_REGION_NAME", default="auto"),
+    "region_name": R2_REGION_NAME,
     "signature_version": "s3v4",
     "default_acl": None,
     "querystring_auth": False,
