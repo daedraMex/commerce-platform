@@ -71,12 +71,42 @@ suspension (verified 26 November 2026, 24–48 h).
   `console`, `migrate`, `postgres` and `redis`. It is one project per
   environment, not a separate Dokploy application per service.
 - Every service joins `dokploy-network` and gets its domain through the Traefik
-  labels Dokploy expects; no second proxy.
+  labels Dokploy expects; no second proxy. Router and service names are
+  namespaced with the Compose project name (`${COMPOSE_PROJECT_NAME}`), because
+  both environments share one Traefik and fixed names like `api` would collide.
+- The `api` service publishes two routers: `${COMPOSE_PROJECT_NAME}-api` for
+  `API_DOMAIN` and `${COMPOSE_PROJECT_NAME}-label` for `LABEL_HOST`, the printed
+  QR label links, both pointing at port 8000. Production sets
+  `LABEL_HOST=q.berlekgroup.com` (covered by `ALLOWED_HOSTS`). Staging exposes no
+  label host, so it leaves `LABEL_HOST` empty; the label router then falls back
+  to that project's `API_DOMAIN` (and to `disabled.invalid` when that is also
+  unset), so the compose file still validates and no certificate is requested
+  for a host that does not exist.
+- The API healthcheck sends `Host: $API_DOMAIN`, so a `DISALLOWED_HOST` response
+  cannot mark a healthy container unhealthy when `ALLOWED_HOSTS` omits loopback.
 - Dokploy pulls the images from private GHCR with a read-only `read:packages`
   token.
 - Runtime secrets are Dokploy environment variables per environment (see
   Secrets). GitHub Environments hold CI/deploy secrets.
 - Resource limits are declared in the compose file, not typed into the UI.
+  `docker-compose.prod.yml` holds production-sized defaults; the staging project
+  overrides every `*_MEMORY_LIMIT` with a tighter value:
+
+  | Service | Production default | Staging |
+  | --- | --- | --- |
+  | `api` | `1536m` | `768m` |
+  | `worker` | `1536m` | `768m` |
+  | `beat` | `256m` | `128m` |
+  | `console` | `768m` | `384m` |
+  | `migrate` | `512m` | `384m` |
+  | `postgres` | `1024m` | `512m` |
+  | `redis` | `256m` | `128m` |
+
+  Set the staging values under `API_MEMORY_LIMIT`, `WORKER_MEMORY_LIMIT`,
+  `BEAT_MEMORY_LIMIT`, `CONSOLE_MEMORY_LIMIT`, `MIGRATE_MEMORY_LIMIT`,
+  `POSTGRES_MEMORY_LIMIT` and `REDIS_MEMORY_LIMIT` in the staging Dokploy
+  project. Postgres and Redis publish no host ports; the API and console are
+  reached only through Traefik on `dokploy-network`.
 
 ## Database extensions
 
@@ -117,9 +147,11 @@ R2.
 Created by the owner before the first deploy:
 
 - Six R2 buckets (two public media, two private originals, two backups) with
-  lifecycle rules: `daily/` expires after 30 days, `monthly/` after 365 days,
-  `predeploy/` after 30 days.
-- Bucket-scoped R2 tokens, one set per environment.
+  lifecycle rules: production keeps `daily/` for 30 days, `monthly/` for 365 days
+  and `predeploy/` for 30 days; staging keeps `daily/` for 7 days only.
+- Bucket-scoped R2 tokens, one set per environment. The backup bucket has its own
+  token (`R2_BACKUP_ACCESS_KEY_ID`/`R2_BACKUP_SECRET_ACCESS_KEY`) that is
+  write-only and separate from the media token.
 - An age keypair; the private key goes to the password manager and a GitHub
   secret for the restore job, the public key to the app environment.
 - A Telegram bot and chat for alerts.
@@ -162,12 +194,23 @@ The weekly Hostinger snapshot covers the whole VM. The restore path we test is a
 logical PostgreSQL dump kept off the VPS.
 
 - Daily `pg_dump -Fc` of the app database plus `pg_dumpall --globals-only`, at
-  03:00 America/Mexico_City.
-- Dumps are age-encrypted before upload to the environment's backup bucket.
+  03:00 America/Mexico_City, through `manage.py backup_database`.
+- Dumps are age-encrypted before upload to the environment's backup bucket. The
+  command needs `R2_BACKUP_BUCKET_NAME`, `R2_BACKUP_ACCESS_KEY_ID`,
+  `R2_BACKUP_SECRET_ACCESS_KEY`, `BACKUP_AGE_RECIPIENT` and `BACKUP_ENVIRONMENT`
+  (`production` or `staging`). Backups use their own bucket-scoped token, not the
+  media credentials; the endpoint and region are shared with media.
+- `BACKUP_ENVIRONMENT` has no default. It must be set explicitly, so a staging box
+  with the variable missing fails instead of writing into the production prefix.
 - Prefixes and lifecycle: `daily/` (30 days), `monthly/` (365 days, with the
-  day-1 dump also written here), `predeploy/` (30 days).
-- A production deploy writes a `predeploy/` dump **before** running migrations.
-- Staging keeps 7 daily dumps only: no monthly and no restore test.
+  day-1 dump also written here), `predeploy/` (30 days). Retention is owned by
+  the bucket lifecycle rules; the command only writes objects and needs no delete
+  permission.
+- A production deploy writes a `predeploy/` dump **before** running migrations:
+  `manage.py backup_database --mode predeploy`.
+- Staging keeps 7 daily dumps only: no monthly, no predeploy and no restore test.
+  The command enforces the prefix rule; the bucket lifecycle owns the 7-day
+  retention.
 - A weekly **GitHub Actions** job restores the newest production dump into a
   throwaway Postgres of the same major version (read from
   `docker-compose.prod.yml`), runs `migrate --check` and a row-count smoke
@@ -186,6 +229,15 @@ Build once, promote the same bytes (ADR-0036).
 - Every green merge to `main` builds the backend and console images, pushes them
   to private GHCR tagged `sha-<gitsha>`, and deploys staging through the Dokploy
   API.
+  - The build is `.github/workflows/release-images.yml`. It runs only after the
+    CI workflow succeeds on a push to `main`, checks out that exact commit and
+    pushes `ghcr.io/daedramex/commerce-platform/backend:sha-<gitsha>` and
+    `ghcr.io/daedramex/commerce-platform/console:sha-<gitsha>` (the full
+    40-character SHA). It never pushes a moving tag such as `latest`. The backend
+    image is built with `APP_VERSION=sha-<gitsha>`.
+  - Until the deploy step exists, a Compose project picks the images explicitly:
+    set `BACKEND_IMAGE` and `CONSOLE_IMAGE` in its Dokploy environment to the
+    `sha-<gitsha>` tags of the commit to run.
 - A `vX.Y.Z` tag that points at an already-built `main` commit retags that exact
   digest as `X.Y.Z` and deploys production. Production never rebuilds.
 - One `migrate --noinput` step runs before api, worker and beat start. Workers
