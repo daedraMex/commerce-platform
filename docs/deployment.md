@@ -226,6 +226,15 @@ Build once, promote the same bytes (ADR-0036).
 - Every green merge to `main` builds the backend and console images, pushes them
   to private GHCR tagged `sha-<gitsha>`, and deploys staging through the Dokploy
   API.
+  - The build is `.github/workflows/release-images.yml`. It runs only after the
+    CI workflow succeeds on a push to `main`, checks out that exact commit and
+    pushes `ghcr.io/daedramex/commerce-platform/backend:sha-<gitsha>` and
+    `ghcr.io/daedramex/commerce-platform/console:sha-<gitsha>` (the full
+    40-character SHA). It never pushes a moving tag such as `latest`. The backend
+    image is built with `APP_VERSION=sha-<gitsha>`.
+  - Until the deploy step exists, a Compose project picks the images explicitly:
+    set `BACKEND_IMAGE` and `CONSOLE_IMAGE` in its Dokploy environment to the
+    `sha-<gitsha>` tags of the commit to run.
 - A `vX.Y.Z` tag that points at an already-built `main` commit retags that exact
   digest as `X.Y.Z` and deploys production. Production never rebuilds.
 - One `migrate --noinput` step runs before api, worker and beat start. Workers
