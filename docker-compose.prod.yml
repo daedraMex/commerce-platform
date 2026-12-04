@@ -1,0 +1,267 @@
+# Staging and production stack for Dokploy. Both environments point at this same
+# file; Dokploy gives each project its own name and supplies the runtime values.
+#
+# Memory defaults below are production-sized. Staging sets tighter values in its
+# own Dokploy environment, for example:
+#   API_MEMORY_LIMIT=768m      WORKER_MEMORY_LIMIT=768m
+#   BEAT_MEMORY_LIMIT=128m     CONSOLE_MEMORY_LIMIT=384m
+#   MIGRATE_MEMORY_LIMIT=384m  POSTGRES_MEMORY_LIMIT=512m
+#   REDIS_MEMORY_LIMIT=128m
+#
+# Postgres and Redis publish no host ports. The API and console are reachable
+# only through Dokploy's Traefik, which terminates TLS on dokploy-network.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend-environment: &backend-environment
+  SECRET_KEY: ${SECRET_KEY}
+  DEBUG: ${DEBUG:-False}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+  LABEL_HOST: ${LABEL_HOST}
+  LABEL_WHATSAPP_NUMBER: ${LABEL_WHATSAPP_NUMBER}
+  CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
+  DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  R2_BUCKET_NAME: ${R2_BUCKET_NAME}
+  R2_PRIVATE_BUCKET_NAME: ${R2_PRIVATE_BUCKET_NAME}
+  R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID}
+  R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY}
+  R2_ENDPOINT_URL: ${R2_ENDPOINT_URL}
+  R2_REGION_NAME: ${R2_REGION_NAME:-auto}
+  MEDIA_BASE_URL: ${MEDIA_BASE_URL}
+  CREDENTIALS_ENCRYPTION_KEYS: ${CREDENTIALS_ENCRYPTION_KEYS}
+  APP_VERSION: ${APP_VERSION:-latest}
+  ALERT_DISK_THRESHOLD_PERCENT: ${ALERT_DISK_THRESHOLD_PERCENT:-80}
+  ALERT_MEMORY_THRESHOLD_PERCENT: ${ALERT_MEMORY_THRESHOLD_PERCENT:-90}
+  TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+  TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+
+x-console-environment: &console-environment
+  API_BASE_URL: ${API_BASE_URL}
+  SENTRY_DSN: ${SENTRY_DSN}
+  SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT}
+  SENTRY_RELEASE: ${SENTRY_RELEASE}
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-1024m}
+    deploy:
+      resources:
+        limits:
+          memory: ${POSTGRES_MEMORY_LIMIT:-1024m}
+    logging: *default-logging
+    networks:
+      - dokploy-network
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    mem_limit: ${REDIS_MEMORY_LIMIT:-256m}
+    deploy:
+      resources:
+        limits:
+          memory: ${REDIS_MEMORY_LIMIT:-256m}
+    logging: *default-logging
+    networks:
+      - dokploy-network
+
+  migrate:
+    image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
+    restart: "no"
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    environment: *backend-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python manage.py migrate --check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    mem_limit: ${MIGRATE_MEMORY_LIMIT:-512m}
+    deploy:
+      resources:
+        limits:
+          memory: ${MIGRATE_MEMORY_LIMIT:-512m}
+    logging: *default-logging
+    networks:
+      - dokploy-network
+
+  api:
+    image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
+    restart: unless-stopped
+    command:
+      - gunicorn
+      - config.wsgi:application
+      - --bind
+      - 0.0.0.0:8000
+      - --workers
+      - "3"
+      - --access-logfile
+      - "-"
+      - --error-logfile
+      - "-"
+    environment: *backend-environment
+    expose:
+      - "8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -H 'Host: ${API_DOMAIN}' http://127.0.0.1:8000/api/v1/health/live/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    mem_limit: ${API_MEMORY_LIMIT:-1536m}
+    deploy:
+      resources:
+        limits:
+          memory: ${API_MEMORY_LIMIT:-1536m}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.rule=Host(`${API_DOMAIN}`)"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.entrypoints=websecure"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.tls.certresolver=letsencrypt"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME}-api.loadbalancer.server.port=8000"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-label.rule=Host(`${LABEL_HOST:-${API_DOMAIN:-disabled.invalid}}`)"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-label.entrypoints=websecure"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-label.tls.certresolver=letsencrypt"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME}-label.loadbalancer.server.port=8000"
+    logging: *default-logging
+    networks:
+      - dokploy-network
+
+  worker:
+    image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
+    restart: unless-stopped
+    command: ["celery", "-A", "config", "worker", "--loglevel=info"]
+    environment: *backend-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$HOSTNAME"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    mem_limit: ${WORKER_MEMORY_LIMIT:-1536m}
+    deploy:
+      resources:
+        limits:
+          memory: ${WORKER_MEMORY_LIMIT:-1536m}
+    logging: *default-logging
+    networks:
+      - dokploy-network
+
+  beat:
+    image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
+    restart: unless-stopped
+    command:
+      - celery
+      - -A
+      - config
+      - beat
+      - --loglevel=info
+      - --schedule=/tmp/celerybeat-schedule
+    environment: *backend-environment
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/celerybeat-schedule"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    mem_limit: ${BEAT_MEMORY_LIMIT:-256m}
+    deploy:
+      resources:
+        limits:
+          memory: ${BEAT_MEMORY_LIMIT:-256m}
+    logging: *default-logging
+    networks:
+      - dokploy-network
+
+  console:
+    image: ${CONSOLE_IMAGE:-ghcr.io/daedramex/commerce-platform/console:latest}
+    restart: unless-stopped
+    environment: *console-environment
+    expose:
+      - "3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          node -e "fetch('http://127.0.0.1:3000/sign-in')
+          .then((response) => { if (!response.ok) process.exit(1) })
+          .catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    mem_limit: ${CONSOLE_MEMORY_LIMIT:-768m}
+    deploy:
+      resources:
+        limits:
+          memory: ${CONSOLE_MEMORY_LIMIT:-768m}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=dokploy-network"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-console.rule=Host(`${CONSOLE_DOMAIN}`)"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-console.entrypoints=websecure"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-console.tls.certresolver=letsencrypt"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME}-console.loadbalancer.server.port=3000"
+    logging: *default-logging
+    networks:
+      - dokploy-network
+
+volumes:
+  postgres_data:
+
+networks:
+  dokploy-network:
+    external: true
+    name: dokploy-network
