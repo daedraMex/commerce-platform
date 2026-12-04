@@ -147,9 +147,11 @@ R2.
 Created by the owner before the first deploy:
 
 - Six R2 buckets (two public media, two private originals, two backups) with
-  lifecycle rules: `daily/` expires after 30 days, `monthly/` after 365 days,
-  `predeploy/` after 30 days.
-- Bucket-scoped R2 tokens, one set per environment.
+  lifecycle rules: production keeps `daily/` for 30 days, `monthly/` for 365 days
+  and `predeploy/` for 30 days; staging keeps `daily/` for 7 days only.
+- Bucket-scoped R2 tokens, one set per environment. The backup bucket has its own
+  token (`R2_BACKUP_ACCESS_KEY_ID`/`R2_BACKUP_SECRET_ACCESS_KEY`) that is
+  write-only and separate from the media token.
 - An age keypair; the private key goes to the password manager and a GitHub
   secret for the restore job, the public key to the app environment.
 - A Telegram bot and chat for alerts.
@@ -192,12 +194,23 @@ The weekly Hostinger snapshot covers the whole VM. The restore path we test is a
 logical PostgreSQL dump kept off the VPS.
 
 - Daily `pg_dump -Fc` of the app database plus `pg_dumpall --globals-only`, at
-  03:00 America/Mexico_City.
-- Dumps are age-encrypted before upload to the environment's backup bucket.
+  03:00 America/Mexico_City, through `manage.py backup_database`.
+- Dumps are age-encrypted before upload to the environment's backup bucket. The
+  command needs `R2_BACKUP_BUCKET_NAME`, `R2_BACKUP_ACCESS_KEY_ID`,
+  `R2_BACKUP_SECRET_ACCESS_KEY`, `BACKUP_AGE_RECIPIENT` and `BACKUP_ENVIRONMENT`
+  (`production` or `staging`). Backups use their own bucket-scoped token, not the
+  media credentials; the endpoint and region are shared with media.
+- `BACKUP_ENVIRONMENT` has no default. It must be set explicitly, so a staging box
+  with the variable missing fails instead of writing into the production prefix.
 - Prefixes and lifecycle: `daily/` (30 days), `monthly/` (365 days, with the
-  day-1 dump also written here), `predeploy/` (30 days).
-- A production deploy writes a `predeploy/` dump **before** running migrations.
-- Staging keeps 7 daily dumps only: no monthly and no restore test.
+  day-1 dump also written here), `predeploy/` (30 days). Retention is owned by
+  the bucket lifecycle rules; the command only writes objects and needs no delete
+  permission.
+- A production deploy writes a `predeploy/` dump **before** running migrations:
+  `manage.py backup_database --mode predeploy`.
+- Staging keeps 7 daily dumps only: no monthly, no predeploy and no restore test.
+  The command enforces the prefix rule; the bucket lifecycle owns the 7-day
+  retention.
 - A weekly **GitHub Actions** job restores the newest production dump into a
   throwaway Postgres of the same major version (read from
   `docker-compose.prod.yml`), runs `migrate --check` and a row-count smoke
