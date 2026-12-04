@@ -71,12 +71,42 @@ suspension (verified 26 November 2026, 24–48 h).
   `console`, `migrate`, `postgres` and `redis`. It is one project per
   environment, not a separate Dokploy application per service.
 - Every service joins `dokploy-network` and gets its domain through the Traefik
-  labels Dokploy expects; no second proxy.
+  labels Dokploy expects; no second proxy. Router and service names are
+  namespaced with the Compose project name (`${COMPOSE_PROJECT_NAME}`), because
+  both environments share one Traefik and fixed names like `api` would collide.
+- The `api` service publishes two routers: `${COMPOSE_PROJECT_NAME}-api` for
+  `API_DOMAIN` and `${COMPOSE_PROJECT_NAME}-label` for `LABEL_HOST`, the printed
+  QR label links, both pointing at port 8000. Production sets
+  `LABEL_HOST=q.berlekgroup.com` (covered by `ALLOWED_HOSTS`). Staging exposes no
+  label host, so it leaves `LABEL_HOST` empty; the label router then falls back
+  to that project's `API_DOMAIN` (and to `disabled.invalid` when that is also
+  unset), so the compose file still validates and no certificate is requested
+  for a host that does not exist.
+- The API healthcheck sends `Host: $API_DOMAIN`, so a `DISALLOWED_HOST` response
+  cannot mark a healthy container unhealthy when `ALLOWED_HOSTS` omits loopback.
 - Dokploy pulls the images from private GHCR with a read-only `read:packages`
   token.
 - Runtime secrets are Dokploy environment variables per environment (see
   Secrets). GitHub Environments hold CI/deploy secrets.
 - Resource limits are declared in the compose file, not typed into the UI.
+  `docker-compose.prod.yml` holds production-sized defaults; the staging project
+  overrides every `*_MEMORY_LIMIT` with a tighter value:
+
+  | Service | Production default | Staging |
+  | --- | --- | --- |
+  | `api` | `1536m` | `768m` |
+  | `worker` | `1536m` | `768m` |
+  | `beat` | `256m` | `128m` |
+  | `console` | `768m` | `384m` |
+  | `migrate` | `512m` | `384m` |
+  | `postgres` | `1024m` | `512m` |
+  | `redis` | `256m` | `128m` |
+
+  Set the staging values under `API_MEMORY_LIMIT`, `WORKER_MEMORY_LIMIT`,
+  `BEAT_MEMORY_LIMIT`, `CONSOLE_MEMORY_LIMIT`, `MIGRATE_MEMORY_LIMIT`,
+  `POSTGRES_MEMORY_LIMIT` and `REDIS_MEMORY_LIMIT` in the staging Dokploy
+  project. Postgres and Redis publish no host ports; the API and console are
+  reached only through Traefik on `dokploy-network`.
 
 ## Database extensions
 
