@@ -54,3 +54,23 @@ def test_the_sweep_is_scheduled_every_five_minutes():
 
     assert entry["task"] == "apps.photos.tasks.sweep_stale_photo_processing"
     assert entry["schedule"] == timedelta(minutes=5)
+
+
+def test_a_successful_sweep_pings_the_configured_heartbeat(monkeypatch, settings):
+    settings.BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL = "https://uptime.example/sweep"
+    pings = []
+
+    class RecordingSweep:
+        def __init__(self, *, repository, stale_after):
+            pass
+
+        def __call__(self, now, *, store=None):
+            pass
+
+    monkeypatch.setattr(tasks, "SweepStaleProcessing", RecordingSweep)
+    monkeypatch.setattr(tasks, "get_photo_submission_repository", lambda: object())
+    monkeypatch.setattr(tasks, "ping_heartbeat", lambda url: pings.append(url))
+
+    tasks.sweep_stale_photo_processing.run()
+
+    assert pings == ["https://uptime.example/sweep"]

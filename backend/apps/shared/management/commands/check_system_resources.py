@@ -5,16 +5,15 @@ filesystem through the container's root and the host's /proc/meminfo, so no
 monitoring agent or extra container is needed.
 """
 
-import json
 import shutil
-import urllib.request
 from pathlib import Path
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from apps.shared.notifications import NotificationError, post_to_telegram
+
 MEMINFO_PATH = Path("/proc/meminfo")
-TELEGRAM_SEND_URL = "https://api.telegram.org/bot{token}/sendMessage"
 
 
 def disk_usage_percent(path="/"):
@@ -40,21 +39,6 @@ def memory_usage_percent(path=MEMINFO_PATH):
     if not total or available is None:
         raise CommandError(f"Could not find MemTotal and MemAvailable in {path}.")
     return (total - available) / total * 100
-
-
-def post_to_telegram(text, *, token, chat_id, opener=urllib.request.urlopen):
-    body = json.dumps({"chat_id": chat_id, "text": text}).encode("utf-8")
-    request = urllib.request.Request(
-        TELEGRAM_SEND_URL.format(token=token),
-        data=body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with opener(request, timeout=10) as response:
-            response.read()
-    except OSError as error:
-        raise CommandError(f"Telegram alert failed: {error}") from error
 
 
 def _kib(value):
@@ -99,11 +83,14 @@ class Command(BaseCommand):
             raise CommandError(
                 "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set to send alerts."
             )
-        post_to_telegram(
-            message,
-            token=settings.TELEGRAM_BOT_TOKEN,
-            chat_id=settings.TELEGRAM_CHAT_ID,
-        )
+        try:
+            post_to_telegram(
+                message,
+                token=settings.TELEGRAM_BOT_TOKEN,
+                chat_id=settings.TELEGRAM_CHAT_ID,
+            )
+        except NotificationError as error:
+            raise CommandError(str(error)) from error
         self.stdout.write(message)
 
 

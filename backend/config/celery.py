@@ -2,8 +2,13 @@ import importlib.util
 import os
 
 from celery import Celery
+from celery.signals import setup_logging
+
+from config.logging import keep_django_json_logging
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+
+setup_logging.connect(keep_django_json_logging)
 
 app = Celery("config")
 app.config_from_object("django.conf:settings", namespace="CELERY")
