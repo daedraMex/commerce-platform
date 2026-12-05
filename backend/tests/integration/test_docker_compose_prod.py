@@ -135,7 +135,28 @@ def test_api_has_a_label_router_for_the_label_host():
     assert rule == "Host(`${LABEL_HOST:-${API_DOMAIN:-disabled.invalid}}`)"
     assert service_labels[f"traefik.http.routers.{prefix}.entrypoints"] == "websecure"
     assert service_labels[f"traefik.http.routers.{prefix}.tls.certresolver"] == "letsencrypt"
-    assert service_labels[f"traefik.http.services.{prefix}.loadbalancer.server.port"] == "8000"
+    # Same port, same backend: the label router reuses the API's Traefik service.
+    assert service_labels[f"traefik.http.routers.{prefix}.service"] == "${COMPOSE_PROJECT_NAME}-api"
+
+
+def test_every_router_names_one_service_its_container_defines():
+    # Traefik links a router to a service automatically only when its container defines
+    # exactly one service. With two and no explicit `.service`, it drops every router of
+    # that container, so the host answers Traefik's own "404 page not found".
+    services = load_services()
+
+    for name in ("api", "console"):
+        service_labels = labels(services[name])
+        routers = {
+            key.split(".")[3] for key in service_labels if key.startswith("traefik.http.routers.")
+        }
+        defined = {
+            key.split(".")[3] for key in service_labels if key.startswith("traefik.http.services.")
+        }
+        assert len(defined) == 1, f"{name} defines {sorted(defined)}"
+        for router in routers:
+            target = service_labels.get(f"traefik.http.routers.{router}.service")
+            assert target in defined, f"{router} on {name} must name one of {sorted(defined)}"
 
 
 def test_traefik_router_and_service_names_are_unique_per_environment():

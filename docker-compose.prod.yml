@@ -156,11 +156,14 @@ services:
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.rule=Host(`${API_DOMAIN}`)"
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.entrypoints=websecure"
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.tls.certresolver=letsencrypt"
+      # Two routers share one service. Each names it explicitly: with more than one
+      # service on a container, Traefik drops every router that does not.
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-api.service=${COMPOSE_PROJECT_NAME}-api"
       - "traefik.http.services.${COMPOSE_PROJECT_NAME}-api.loadbalancer.server.port=8000"
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-label.rule=Host(`${LABEL_HOST:-${API_DOMAIN:-disabled.invalid}}`)"
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-label.entrypoints=websecure"
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-label.tls.certresolver=letsencrypt"
-      - "traefik.http.services.${COMPOSE_PROJECT_NAME}-label.loadbalancer.server.port=8000"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-label.service=${COMPOSE_PROJECT_NAME}-api"
     logging: *default-logging
     networks:
       - private
@@ -257,6 +260,7 @@ services:
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-console.rule=Host(`${CONSOLE_DOMAIN}`)"
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-console.entrypoints=websecure"
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-console.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-console.service=${COMPOSE_PROJECT_NAME}-console"
       - "traefik.http.services.${COMPOSE_PROJECT_NAME}-console.loadbalancer.server.port=3000"
     logging: *default-logging
     networks:
