@@ -10,6 +10,9 @@
 #
 # Postgres and Redis publish no host ports. The API and console are reachable
 # only through Dokploy's Traefik, which terminates TLS on dokploy-network.
+# Postgres, Redis, migrate, worker and beat stay on the project's private network:
+# both environments share dokploy-network, where a service name such as `postgres`
+# or `redis` would resolve to either environment's container.
 
 x-logging: &default-logging
   driver: json-file
@@ -69,7 +72,7 @@ services:
           memory: ${POSTGRES_MEMORY_LIMIT:-1024m}
     logging: *default-logging
     networks:
-      - dokploy-network
+      - private
 
   redis:
     image: redis:7
@@ -87,7 +90,7 @@ services:
           memory: ${REDIS_MEMORY_LIMIT:-256m}
     logging: *default-logging
     networks:
-      - dokploy-network
+      - private
 
   migrate:
     image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
@@ -110,7 +113,7 @@ services:
           memory: ${MIGRATE_MEMORY_LIMIT:-512m}
     logging: *default-logging
     networks:
-      - dokploy-network
+      - private
 
   api:
     image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
@@ -160,6 +163,7 @@ services:
       - "traefik.http.services.${COMPOSE_PROJECT_NAME}-label.loadbalancer.server.port=8000"
     logging: *default-logging
     networks:
+      - private
       - dokploy-network
 
   worker:
@@ -187,7 +191,7 @@ services:
           memory: ${WORKER_MEMORY_LIMIT:-1536m}
     logging: *default-logging
     networks:
-      - dokploy-network
+      - private
 
   beat:
     image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
@@ -220,7 +224,7 @@ services:
           memory: ${BEAT_MEMORY_LIMIT:-256m}
     logging: *default-logging
     networks:
-      - dokploy-network
+      - private
 
   console:
     image: ${CONSOLE_IMAGE:-ghcr.io/daedramex/commerce-platform/console:latest}
@@ -262,6 +266,10 @@ volumes:
   postgres_data:
 
 networks:
+  # Per project: Compose prefixes it with the project name, so staging and
+  # production each get their own. Postgres, Redis and the background services
+  # live only here; their names never reach the shared dokploy-network.
+  private: {}
   dokploy-network:
     external: true
     name: dokploy-network
