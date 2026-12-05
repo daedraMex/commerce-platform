@@ -80,7 +80,10 @@ suspension (verified 26 November 2026, 24–48 h).
   both environments share one Traefik and fixed names like `api` would collide.
 - The `api` service publishes two routers: `${COMPOSE_PROJECT_NAME}-api` for
   `API_DOMAIN` and `${COMPOSE_PROJECT_NAME}-label` for `LABEL_HOST`, the printed
-  QR label links, both pointing at port 8000. Production sets
+  QR label links. Both name the one Traefik service `${COMPOSE_PROJECT_NAME}-api`
+  (port 8000) explicitly: when a container defines more than one service and a
+  router names none, Traefik drops all of that container's routers and the host
+  answers its own `404 page not found`. Production sets
   `LABEL_HOST=q.berlekgroup.com` (covered by `ALLOWED_HOSTS`). Staging exposes no
   label host, so it leaves `LABEL_HOST` empty; the label router then falls back
   to that project's `API_DOMAIN` (and to `disabled.invalid` when that is also
