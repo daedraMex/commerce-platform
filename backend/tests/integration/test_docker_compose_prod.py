@@ -79,15 +79,37 @@ def test_migrations_run_once_before_api_worker_and_beat():
         assert "migrate" not in command
 
 
-def test_all_services_join_the_dokploy_network():
+PRIVATE_SERVICES = ("postgres", "redis", "migrate", "worker", "beat")
+
+
+def test_data_and_background_services_stay_on_the_project_network():
+    # Staging and production share dokploy-network on one VPS. A service on it registers its
+    # name (postgres, redis) as a DNS alias there, so two environments would resolve each
+    # other's database and broker. Only the project's own network may carry them.
+    compose = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
+    services = compose["services"]
+    private = compose["networks"]["private"]
+
+    assert private.get("external") is not True
+    assert "name" not in private, "a fixed name would be shared by both environments"
+    for name in PRIVATE_SERVICES:
+        assert services[name]["networks"] == ["private"], f"{name} must not join dokploy-network"
+
+
+def test_only_traefik_facing_services_join_the_dokploy_network():
     compose = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
     services = compose["services"]
 
     assert compose["networks"]["dokploy-network"]["external"] is True
     assert compose["networks"]["dokploy-network"]["name"] == "dokploy-network"
-
-    for name, service in services.items():
-        assert "dokploy-network" in service["networks"], f"{name} is off dokploy-network"
+    # The API reaches Postgres and Redis on the project network; Traefik reaches it on
+    # dokploy-network. The console only talks to the API through API_BASE_URL.
+    assert sorted(services["api"]["networks"]) == ["dokploy-network", "private"]
+    assert services["console"]["networks"] == ["dokploy-network"]
+    joined = {
+        name for name, service in services.items() if "dokploy-network" in service["networks"]
+    }
+    assert joined == {"api", "console"}
 
 
 def test_api_and_console_have_traefik_routers():
