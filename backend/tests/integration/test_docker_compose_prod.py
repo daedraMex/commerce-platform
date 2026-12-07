@@ -14,6 +14,17 @@ EXPECTED_SERVICES = {
     "redis",
 }
 BACKEND_SERVICES = {"api", "worker", "beat", "migrate"}
+OBSERVABILITY_AND_BACKUP_VARIABLES = {
+    "SENTRY_DSN",
+    "SENTRY_ENVIRONMENT",
+    "BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL",
+    "BETTER_STACK_BACKUP_HEARTBEAT_URL",
+    "R2_BACKUP_BUCKET_NAME",
+    "R2_BACKUP_ACCESS_KEY_ID",
+    "R2_BACKUP_SECRET_ACCESS_KEY",
+    "BACKUP_AGE_RECIPIENT",
+    "BACKUP_ENVIRONMENT",
+}
 
 
 def load_services():
@@ -193,3 +204,12 @@ def test_every_service_rotates_json_logs():
         assert logging["driver"] == "json-file"
         assert logging["options"]["max-size"] == "10m"
         assert logging["options"]["max-file"] == "3"
+
+
+def test_api_worker_and_beat_receive_observability_and_backup_settings():
+    services = load_services()
+
+    for name in BACKEND_SERVICES:
+        environment = services[name]["environment"]
+        missing = OBSERVABILITY_AND_BACKUP_VARIABLES - set(environment)
+        assert missing == set(), f"{name} is missing {sorted(missing)}"

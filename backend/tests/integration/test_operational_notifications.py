@@ -1,6 +1,4 @@
 import pytest
-from django.core.management import call_command
-from django.core.management.base import CommandError
 from django.test import override_settings
 
 from apps.shared import notifications
@@ -24,15 +22,17 @@ def telegram(monkeypatch):
 
 @override_settings(**ALERT_SETTINGS)
 def test_a_backup_failure_posts_to_telegram(telegram):
-    call_command(
-        "notify_operational_failure",
-        event="backup",
-        detail="pg_dump exited with status 1",
+    notifications.notify_operational_failure(
+        "backup",
+        "Environment: production\nMode: daily\nStep: dump\nError: CommandError",
     )
 
     assert telegram == [
         {
-            "text": "Operational failure: backup\npg_dump exited with status 1",
+            "text": (
+                "Operational failure: backup\n"
+                "Environment: production\nMode: daily\nStep: dump\nError: CommandError"
+            ),
             "token": "token-123",
             "chat_id": "chat-456",
         }
@@ -41,11 +41,7 @@ def test_a_backup_failure_posts_to_telegram(telegram):
 
 @override_settings(**ALERT_SETTINGS)
 def test_other_operational_failures_use_the_same_notifier(telegram):
-    call_command(
-        "notify_operational_failure",
-        event="restore test",
-        detail="row count mismatch",
-    )
+    notifications.notify_operational_failure("restore test", "row count mismatch")
 
     assert "Operational failure: restore test" in telegram[0]["text"]
     assert "row count mismatch" in telegram[0]["text"]
@@ -53,7 +49,7 @@ def test_other_operational_failures_use_the_same_notifier(telegram):
 
 @override_settings(TELEGRAM_BOT_TOKEN="", TELEGRAM_CHAT_ID="")
 def test_missing_telegram_configuration_fails_loudly(telegram):
-    with pytest.raises(CommandError, match="TELEGRAM_BOT_TOKEN"):
-        call_command("notify_operational_failure", event="backup", detail="failed")
+    with pytest.raises(notifications.NotificationError, match="TELEGRAM_BOT_TOKEN"):
+        notifications.notify_operational_failure("backup", "failed")
 
     assert telegram == []

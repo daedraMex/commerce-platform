@@ -5,7 +5,10 @@ from pathlib import Path
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.test import override_settings
 
+from apps.shared import notifications
+from apps.shared import tasks as shared_tasks
 from apps.shared.management.commands import backup_database as backups
 
 NOW = datetime(2026, 12, 1, 9, 30, tzinfo=UTC)
@@ -250,3 +253,86 @@ def test_unknown_or_aliased_environment_fails_loudly(configured, pipeline, setti
         run_command()
 
     assert pipeline.client.uploads == []
+
+
+@pytest.fixture
+def telegram(monkeypatch):
+    sent = []
+
+    def fake_post(text, *, token, chat_id, opener=None):
+        sent.append(text)
+
+    monkeypatch.setattr(notifications, "post_to_telegram", fake_post)
+    return sent
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="token-123", TELEGRAM_CHAT_ID="chat-456")
+def test_a_failed_dump_posts_the_environment_and_mode_to_telegram(
+    configured, pipeline, telegram, monkeypatch
+):
+    def failing_run(command, *, environment=None):
+        raise CommandError("Command failed with exit code 1: age --recipient age1secret")
+
+    monkeypatch.setattr(backups, "run_command", failing_run)
+
+    with pytest.raises(CommandError):
+        run_command()
+
+    assert len(telegram) == 1
+    alert = telegram[0]
+    assert "Environment: production" in alert
+    assert "Mode: daily" in alert
+    assert "Step: dump" in alert
+    assert "age1secret" not in alert
+    assert "https://" not in alert
+
+
+def test_the_daily_backup_task_pings_the_heartbeat_after_every_upload(
+    configured, pipeline, monkeypatch, settings
+):
+    settings.BETTER_STACK_BACKUP_HEARTBEAT_URL = "https://uptime.example/backup"
+    monkeypatch.setattr(
+        shared_tasks,
+        "ping_heartbeat",
+        lambda url: pipeline.events.append(("ping", url)),
+    )
+
+    shared_tasks.backup_database.run()
+
+    assert pipeline.events[-1] == ("ping", "https://uptime.example/backup")
+    assert any(event[0] == "upload" for event in pipeline.events[:-1])
+
+
+@override_settings(TELEGRAM_BOT_TOKEN="token-123", TELEGRAM_CHAT_ID="chat-456")
+def test_a_failed_daily_backup_alerts_telegram_without_pinging_and_fails(
+    configured, pipeline, telegram, monkeypatch, settings
+):
+    settings.BETTER_STACK_BACKUP_HEARTBEAT_URL = "https://uptime.example/backup"
+    pings = []
+    monkeypatch.setattr(shared_tasks, "ping_heartbeat", lambda url: pings.append(url))
+
+    def failing_upload(client, bucket, key, path):
+        raise OSError("upload failed")
+
+    monkeypatch.setattr(backups, "upload_file", failing_upload)
+
+    with pytest.raises(OSError):
+        shared_tasks.backup_database.run()
+
+    assert pings == []
+    assert len(telegram) == 1
+    assert "Mode: daily" in telegram[0]
+    assert "Step: upload" in telegram[0]
+
+
+def test_a_predeploy_backup_never_pings_the_daily_heartbeat(
+    configured, pipeline, monkeypatch, settings
+):
+    settings.BETTER_STACK_BACKUP_HEARTBEAT_URL = "https://uptime.example/backup"
+    pings = []
+    monkeypatch.setattr(shared_tasks, "ping_heartbeat", lambda url: pings.append(url))
+
+    shared_tasks.backup_database.run(mode="predeploy")
+
+    assert pings == []
+    assert keys(pipeline, "predeploy/")

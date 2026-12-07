@@ -24,10 +24,21 @@ _RESERVED_ATTRIBUTES = set(logging.LogRecord("", logging.NOTSET, "", 0, "", (), 
 }
 
 
+def _request_summary(value):
+    """Render a request-like object as method and path, never its query string."""
+    method = getattr(value, "method", None)
+    path = getattr(value, "path", None)
+    if isinstance(method, str) and isinstance(path, str):
+        return f"{method} {path}"
+    return None
+
+
 def _safe_extra(key, value):
     lowered = key.lower()
     if any(marker in lowered for marker in _SENSITIVE_MARKERS):
         return _REDACTED
+    if lowered in {"request", "response"}:
+        return _request_summary(value) or _REDACTED
     return value
 
 

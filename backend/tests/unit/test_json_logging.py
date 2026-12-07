@@ -3,6 +3,7 @@ import logging
 import sys
 
 from django.conf import settings
+from django.test import RequestFactory
 
 from config.logging import JSONFormatter
 
@@ -51,6 +52,28 @@ def test_sensitive_extra_keys_are_redacted():
         "customer_email": "***",
         "store_id": 3,
     }
+
+
+def test_a_4xx_request_log_never_writes_the_query_string():
+    request = RequestFactory().get("/api/v1/orders/?email=owner@example.com")
+    record = logging.LogRecord(
+        name="django.request",
+        level=logging.WARNING,
+        pathname=__file__,
+        lineno=10,
+        msg="Not Found: %s",
+        args=(request.path,),
+        exc_info=None,
+    )
+    record.request = request
+    record.status_code = 404
+
+    output = JSONFormatter().format(record)
+
+    assert "owner@example.com" not in output
+    assert "email=" not in output
+    assert "GET /api/v1/orders/" in output
+    assert json.loads(output)["extra"]["status_code"] == 404
 
 
 def test_an_exception_is_rendered_as_a_string():

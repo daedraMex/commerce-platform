@@ -13,6 +13,7 @@ from django.http.request import split_domain_port, validate_host
 
 from apps.shared.domain.whatsapp import is_valid_whatsapp_number, normalize_whatsapp_number
 from config.observability import init_sentry
+from config.schedules import daily_mexico_city_backup
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -49,8 +50,10 @@ APP_VERSION = env("APP_VERSION", default="dev")
 SENTRY_DSN = env("SENTRY_DSN", default="")
 SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", default="")
 
-# Better Stack dead-man's-switch heartbeat pinged after each stale-photo sweep.
+# Better Stack dead-man's-switch heartbeats: the stale-photo sweep after each run and
+# the daily backup after every upload succeeds. Empty skips the ping.
 BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL = env("BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL", default="")
+BETTER_STACK_BACKUP_HEARTBEAT_URL = env("BETTER_STACK_BACKUP_HEARTBEAT_URL", default="")
 
 # VPS health command (apps.shared.management.commands.check_system_resources).
 # It alerts Telegram only above these percentages and stays quiet at or below them.
@@ -156,6 +159,11 @@ CELERY_BEAT_SCHEDULE = {
     "sweep-stale-photo-processing": {
         "task": "apps.photos.tasks.sweep_stale_photo_processing",
         "schedule": timedelta(minutes=5),
+    },
+    # Platform task: 03:00 America/Mexico_City, independent of CELERY_TIMEZONE/USE_TZ.
+    "daily-database-backup": {
+        "task": "apps.shared.tasks.backup_database",
+        "schedule": daily_mexico_city_backup(),
     },
 }
 

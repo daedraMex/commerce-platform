@@ -36,3 +36,8 @@ def notify_operators(text, *, token=None, chat_id=None, opener=urllib.request.ur
             "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set to send notifications."
         )
     post_to_telegram(text, token=token, chat_id=chat_id, opener=opener)
+
+
+def notify_operational_failure(event, detail, *, opener=urllib.request.urlopen):
+    """Post one operational failure to Telegram; callers never include secrets."""
+    notify_operators(f"Operational failure: {event}\n{detail}", opener=opener)
