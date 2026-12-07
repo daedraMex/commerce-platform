@@ -24,7 +24,10 @@ RUN pnpm --filter @commerce-platform/console build
 
 FROM node:26-bookworm-slim AS runner
 WORKDIR /app
-ENV NODE_ENV=production \
+# The image says which commit it is (ADR-0036): Sentry tags errors with it.
+ARG SENTRY_RELEASE=dev
+ENV SENTRY_RELEASE=${SENTRY_RELEASE} \
+    NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0

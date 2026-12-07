@@ -1,0 +1,185 @@
+name: Deploy
+
+# Deploy half of the release pipeline (ADR-0036, #264). Staging follows every image
+# built for main; production follows a vX.Y.Z tag on a commit that was already built.
+# Nothing is rebuilt: a deploy moves the :staging or :prod alias to the digest built
+# for that commit, asks the VPS to redeploy over a forced SSH command, and health-gates
+# the result. A failed gate moves the alias back to the previous digest and alerts.
+
+"on":
+  workflow_run:
+    workflows: [Release images]
+    types: [completed]
+    branches: [main]
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.event_name == 'push' && 'production' || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ github.event_name == 'push' && 'production' || 'staging' }}
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+      || (github.event_name == 'workflow_run'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push'
+          && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    # Production secrets live only in the production environment, which accepts
+    # deployments from v* tags only (docs/deployment.md, Releases).
+    environment: ${{ github.event_name == 'push' && 'production' || 'staging' }}
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 40
+    env:
+      TARGET: ${{ github.event_name == 'push' && 'production' || 'staging' }}
+      ALIAS: ${{ github.event_name == 'push' && 'prod' || 'staging' }}
+      SHA: ${{ github.event_name == 'push' && github.sha || github.event.workflow_run.head_sha }}
+      REPOSITORY: ghcr.io/daedramex/commerce-platform
+      API_URL: ${{ vars.API_URL }}
+      CONSOLE_URL: ${{ vars.CONSOLE_URL }}
+
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve the digests to deploy and the ones running now
+        id: resolve
+        run: |
+          set -euo pipefail
+          digest() { docker buildx imagetools inspect "$1" 2>/dev/null | awk '/^Digest:/ {print $2; exit}'; }
+          for app in backend console; do
+            built="$(digest "$REPOSITORY/$app:sha-$SHA" || true)"
+            if [ -z "$built" ]; then
+              echo "::error::$app:sha-$SHA was never built; only commits built on main can be deployed."
+              exit 1
+            fi
+            echo "${app}_digest=$built" >> "$GITHUB_OUTPUT"
+            echo "${app}_previous=$(digest "$REPOSITORY/$app:$ALIAS" || true)" >> "$GITHUB_OUTPUT"
+          done
+          previous="$(curl -fsS -H 'Accept: application/json' "$API_URL/api/v1/health/live/" | jq -r '.version // empty' || true)"
+          echo "previous_version=$previous" >> "$GITHUB_OUTPUT"
+
+      - name: Move the alias to this commit's digests
+        id: promote
+        env:
+          BACKEND_DIGEST: ${{ steps.resolve.outputs.backend_digest }}
+          CONSOLE_DIGEST: ${{ steps.resolve.outputs.console_digest }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "$REPOSITORY/backend:$ALIAS" "$REPOSITORY/backend@$BACKEND_DIGEST"
+          docker buildx imagetools create --tag "$REPOSITORY/console:$ALIAS" "$REPOSITORY/console@$CONSOLE_DIGEST"
+          if [ "$TARGET" = "production" ]; then
+            # Also name the release (vX.Y.Z -> X.Y.Z) so it can be found later.
+            version="${GITHUB_REF_NAME#v}"
+            docker buildx imagetools create --tag "$REPOSITORY/backend:$version" "$REPOSITORY/backend@$BACKEND_DIGEST"
+            docker buildx imagetools create --tag "$REPOSITORY/console:$version" "$REPOSITORY/console@$CONSOLE_DIGEST"
+          fi
+
+      - name: Prepare SSH to the VPS
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy
+        id: deploy
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          # The key's forced command picks the environment; only "deploy [title]" is accepted.
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" "deploy@$DEPLOY_HOST" \
+            "deploy sha-${SHA:0:12} run ${GITHUB_RUN_ID}"
+
+      - name: Health gate
+        id: gate
+        run: |
+          set -euo pipefail
+          expected="sha-$SHA"
+          deadline=$((SECONDS + 300))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            ready="$(curl -sS -o /dev/null -w '%{http_code}' "$API_URL/api/v1/health/ready/" || true)"
+            version="$(curl -fsS -H 'Accept: application/json' "$API_URL/api/v1/health/live/" | jq -r '.version // empty' || true)"
+            console="$(curl -sS -o /dev/null -w '%{http_code}' "$CONSOLE_URL/sign-in" || true)"
+            echo "ready=$ready version=$version console=$console"
+            if [ "$ready" = "200" ] && [ "$version" = "$expected" ] && [ "$console" = "200" ]; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$TARGET did not become ready on $expected within 5 minutes."
+          exit 1
+
+      - name: Roll back to the previous digests
+        id: rollback
+        if: >-
+          failure() && steps.promote.outcome == 'success'
+          && steps.resolve.outputs.backend_previous != ''
+          && steps.resolve.outputs.console_previous != ''
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          BACKEND_PREVIOUS: ${{ steps.resolve.outputs.backend_previous }}
+          CONSOLE_PREVIOUS: ${{ steps.resolve.outputs.console_previous }}
+          PREVIOUS_VERSION: ${{ steps.resolve.outputs.previous_version }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "$REPOSITORY/backend:$ALIAS" "$REPOSITORY/backend@$BACKEND_PREVIOUS"
+          docker buildx imagetools create --tag "$REPOSITORY/console:$ALIAS" "$REPOSITORY/console@$CONSOLE_PREVIOUS"
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" "deploy@$DEPLOY_HOST" \
+            "deploy rollback run ${GITHUB_RUN_ID}"
+          deadline=$((SECONDS + 300))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            ready="$(curl -sS -o /dev/null -w '%{http_code}' "$API_URL/api/v1/health/ready/" || true)"
+            version="$(curl -fsS -H 'Accept: application/json' "$API_URL/api/v1/health/live/" | jq -r '.version // empty' || true)"
+            if [ "$ready" = "200" ] && { [ -z "$PREVIOUS_VERSION" ] || [ "$version" = "$PREVIOUS_VERSION" ]; }; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Rollback of $TARGET did not become ready."
+          exit 1
+
+      - name: Report to Telegram
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.ALERTS_TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.ALERTS_TELEGRAM_CHAT_ID }}
+          JOB_STATUS: ${{ job.status }}
+          ROLLBACK: ${{ steps.rollback.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "::warning::Telegram is not configured for $TARGET."
+            exit 0
+          fi
+          case "$JOB_STATUS:$ROLLBACK" in
+            success:*) text="Deploy $TARGET OK: sha-${SHA:0:12}" ;;
+            *:success) text="Deploy $TARGET FAILED on sha-${SHA:0:12}; rolled back to the previous version" ;;
+            *:failure) text="Deploy $TARGET FAILED on sha-${SHA:0:12} and the rollback failed too" ;;
+            *) text="Deploy $TARGET FAILED on sha-${SHA:0:12}; nothing to roll back to" ;;
+          esac
+          curl -fsS -o /dev/null "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${text}
+          ${RUN_URL}" || echo "::warning::Telegram notification failed."
