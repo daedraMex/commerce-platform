@@ -18,7 +18,11 @@ import sys
 from tests.architecture.support import BACKEND_DIR, parse, relative, source_files
 
 # Tasks that touch no store data, each with the reason.
-GLOBAL_TASKS = {"apps.health.tasks.smoke": "liveness check for the worker; reads no store data"}
+GLOBAL_TASKS = {
+    "apps.health.tasks.smoke": "liveness check for the worker; reads no store data",
+    # Platform task (#261): the daily backup dumps the whole database, every store at once.
+    "apps.shared.tasks.backup_database": "daily backup of the whole database, not one store",
+}
 STORE_PARAMETERS = {"store_id", "store"}
 
 

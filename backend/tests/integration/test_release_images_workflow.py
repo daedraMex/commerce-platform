@@ -114,13 +114,24 @@ def test_never_pushes_a_moving_tag():
         assert moving not in content
 
 
-def test_backend_image_reports_its_commit_as_app_version():
+def test_each_image_carries_its_commit():
+    # Deploys move aliases (#264), so the version must live in the image itself.
     built = {entry["image"]: entry for entry in matrix_entries()}
     build = step_using("docker/build-push-action@")["with"]
 
     assert build["build-args"] == "${{ matrix.build-args }}"
     assert built["backend"]["build-args"] == f"APP_VERSION=sha-{HEAD_SHA}"
-    assert built["console"]["build-args"] == ""
+    assert built["console"]["build-args"] == f"SENTRY_RELEASE=sha-{HEAD_SHA}"
+
+
+def test_dockerfiles_turn_the_build_arg_into_a_runtime_variable():
+    backend = (REPO_DIR / "backend" / "Dockerfile").read_text(encoding="utf-8")
+    console = (REPO_DIR / "web" / "console" / "Dockerfile").read_text(encoding="utf-8")
+    console_runner = console.split("AS runner", 1)[1]
+
+    assert "ARG APP_VERSION" in backend and "APP_VERSION=${APP_VERSION}" in backend
+    assert "ARG SENTRY_RELEASE" in console_runner
+    assert "SENTRY_RELEASE=${SENTRY_RELEASE}" in console_runner
 
 
 def test_logs_in_to_ghcr_with_the_workflow_token():

@@ -231,35 +231,81 @@ logical PostgreSQL dump kept off the VPS.
 
 Build once, promote the same bytes (ADR-0036).
 
-- Every green merge to `main` builds the backend and console images, pushes them
-  to private GHCR tagged `sha-<gitsha>`, and deploys staging through the Dokploy
-  API.
-  - The build is `.github/workflows/release-images.yml`. It runs only after the
-    CI workflow succeeds on a push to `main`, checks out that exact commit and
-    pushes `ghcr.io/daedramex/commerce-platform/backend:sha-<gitsha>` and
-    `ghcr.io/daedramex/commerce-platform/console:sha-<gitsha>` (the full
-    40-character SHA). It never pushes a moving tag such as `latest`. The backend
-    image is built with `APP_VERSION=sha-<gitsha>`.
-  - Until the deploy step exists, a Compose project picks the images explicitly:
-    set `BACKEND_IMAGE` and `CONSOLE_IMAGE` in its Dokploy environment to the
-    `sha-<gitsha>` tags of the commit to run.
-- A `vX.Y.Z` tag that points at an already-built `main` commit retags that exact
-  digest as `X.Y.Z` and deploys production. Production never rebuilds.
-- One `migrate --noinput` step runs before api, worker and beat start. Workers
-  never migrate on boot.
+- **Build.** `.github/workflows/release-images.yml` runs only after CI succeeds on
+  a push to `main`, checks out that exact commit and pushes
+  `ghcr.io/daedramex/commerce-platform/backend:sha-<gitsha>` and
+  `.../console:sha-<gitsha>` (the full 40-character SHA). It never pushes a moving
+  tag. Each image carries its commit: the backend as `APP_VERSION=sha-<gitsha>`
+  (reported by `/api/v1/health/live/`), the console as `SENTRY_RELEASE`.
+- **Deploy.** `.github/workflows/deploy.yml` never rebuilds. It moves an alias to
+  the digest built for one commit, asks the VPS to redeploy, and health-gates:
+  - Staging follows every successful "Release images" run on `main`: alias
+    `:staging`, GitHub environment `staging`.
+  - Production follows a `vX.Y.Z` tag: alias `:prod` plus `:X.Y.Z`, GitHub
+    environment `production`. The tag must point at a commit already built on
+    `main`; otherwise the run fails before touching anything.
+  - The Compose projects run the aliases (`BACKEND_IMAGE=...backend:staging` or
+    `:prod`, same for `CONSOLE_IMAGE`); every app service has
+    `pull_policy: always`, so a redeploy picks up the moved alias.
+  - The runner reaches the VPS only over SSH as `deploy`, with a key whose
+    `authorized_keys` entry forces `berlek-deploy <environment>`
+    (`tools/deploy/berlek_deploy.py`). That command accepts only
+    `deploy [title]`, calls Dokploy's `compose.deploy` on `localhost:3000` with an
+    API key that never leaves the VPS, and waits for the deployment to end.
+  - Health gate: within 5 minutes `/api/v1/health/ready/` answers `200`,
+    `/api/v1/health/live/` reports `sha-<gitsha>` and Quetzal's `/sign-in`
+    answers `200`. Otherwise both aliases move back to the digests that ran
+    before and the VPS redeploys them. Every outcome is reported to Telegram.
+- One `migrate` step runs before api, worker and beat start: `check --deploy`,
+  then, when `PREDEPLOY_BACKUP=1`, `backup_database --mode predeploy`, then
+  `migrate --noinput`. A failure in any of them stops the release before api,
+  worker and beat are replaced. Workers never migrate on boot.
 - Migrations are forward-only expand–contract and stay backward-compatible for
   at least one release. No destructive change ships in the release that stops
-  using the old form. `manage.py check --deploy` with a production config runs
-  in CI.
-- After deploy, the pipeline waits for `/api/v1/health/ready/`. If it fails, it
-  rolls back to the previous image digest and alerts Telegram. A bad migration
-  is fixed forward with a new tag; the schema is never reverted.
-- Tags are SemVer from `v1.0.0`. `APP_VERSION` is set to the tag/SHA and
-  surfaced by the liveness endpoint. `:staging` and `:prod` are moving aliases;
-  the digest is immutable.
+  using the old form. A rollback deploys the previous digest on the newer
+  schema; a bad migration is fixed forward with a new tag, never reverted.
+- Tags are SemVer from `v1.0.0`. `:staging` and `:prod` are moving aliases; the
+  digest is immutable.
 - Quetzal reads all configuration at runtime in its server-side BFF. No
   environment-specific `NEXT_PUBLIC_*` value is baked into the image, and a test
   fails if one is introduced, so the staging image is the production image.
+
+### Deploy pipeline setup (once)
+
+On the VPS, as root:
+
+1. Install the command: copy `tools/deploy/berlek_deploy.py` to
+   `/usr/local/bin/berlek-deploy`, owned by root, mode `755`.
+2. In Dokploy, create an API key (Settings → Profile → API/CLI). Write
+   `/etc/berlek-deploy/config.json`, owned `root:deploy`, mode `640`:
+   `{"api_key": "...", "compose_ids": {"staging": "...", "production": "..."}}`.
+   The compose IDs are in each Compose project's URL in Dokploy.
+3. Generate one SSH key per environment (on a laptop, no passphrase). Add the
+   public halves to `/home/deploy/.ssh/authorized_keys`:
+   `restrict,command="/usr/local/bin/berlek-deploy staging" ssh-ed25519 ...` and
+   the same with `production`.
+
+In GitHub (Settings → Environments):
+
+4. `staging`: secrets `DEPLOY_SSH_KEY` (the staging private key),
+   `ALERTS_TELEGRAM_BOT_TOKEN`, `ALERTS_TELEGRAM_CHAT_ID`; variables
+   `API_URL=https://api.staging.berlekgroup.com`,
+   `CONSOLE_URL=https://consola.staging.berlekgroup.com`.
+5. `production`: deployment tag rule `v*`, the owner as required reviewer, the
+   production private key as `DEPLOY_SSH_KEY`, the same `ALERTS_TELEGRAM_*`
+   secrets, `API_URL` and `CONSOLE_URL` for production. Its secrets are
+   unavailable to any non-tag run, and each tag deploy waits for approval.
+6. Repository variables: `DEPLOY_HOST` (the VPS address) and
+   `DEPLOY_KNOWN_HOSTS` (the output of `ssh-keyscan -t ed25519 <VPS address>`,
+   checked against the host key on the VPS).
+
+In each Dokploy Compose project:
+
+7. Set `BACKEND_IMAGE` and `CONSOLE_IMAGE` to the `:staging` or `:prod` alias and
+   remove `APP_VERSION` and `SENTRY_RELEASE` (the images carry them). Do not
+   redeploy by hand before the pipeline has created the alias once.
+8. Production only: set `PREDEPLOY_BACKUP=1` once the backup settings from #303
+   are in its environment; until then the `predeploy/` dump is skipped.
 
 ### Quetzal image
 
@@ -279,7 +325,7 @@ configuration from the container environment:
 | `API_BASE_URL` | Backend base URL (`https://api.berlekgroup.com` or staging) |
 | `SENTRY_DSN` | Enables server-side error reporting when set |
 | `SENTRY_ENVIRONMENT` | Sentry environment (`staging` or `production`) |
-| `SENTRY_RELEASE` | Sentry release, normally the image tag/SHA |
+| `SENTRY_RELEASE` | Sentry release; baked into the image as `sha-<gitsha>` at build time |
 
 The console refuses to start without `API_BASE_URL`: in production (and when the
 API mocking mode is off) a missing, empty, whitespace-only or invalid
@@ -288,8 +334,9 @@ so the container healthcheck fails instead of serving a console whose sign-in
 always fails. The error names the variable and never prints its value. Development
 and tests keep `http://127.0.0.1:8000` as the default.
 
-No build argument or public variable changes the image between environments;
-the same digest points at either environment when these values change.
+No build argument or public variable changes the image between environments
+(`SENTRY_RELEASE` names the commit, not the environment); the same digest
+points at either environment when these values change.
 
 ## Observability
 
