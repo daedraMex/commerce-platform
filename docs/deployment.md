@@ -288,12 +288,13 @@ On the VPS, as root:
 In GitHub (Settings → Environments):
 
 4. `staging`: secrets `DEPLOY_SSH_KEY` (the staging private key),
-   `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; variables
+   `ALERTS_TELEGRAM_BOT_TOKEN`, `ALERTS_TELEGRAM_CHAT_ID`; variables
    `API_URL=https://api.staging.berlekgroup.com`,
    `CONSOLE_URL=https://consola.staging.berlekgroup.com`.
-5. `production`: deployment tag rule `v*` (no branches), the production private
-   key as `DEPLOY_SSH_KEY`, the same Telegram secrets, `API_URL` and
-   `CONSOLE_URL` for production. Its secrets are unavailable to any non-tag run.
+5. `production`: deployment tag rule `v*`, the owner as required reviewer, the
+   production private key as `DEPLOY_SSH_KEY`, the same `ALERTS_TELEGRAM_*`
+   secrets, `API_URL` and `CONSOLE_URL` for production. Its secrets are
+   unavailable to any non-tag run, and each tag deploy waits for approval.
 6. Repository variables: `DEPLOY_HOST` (the VPS address) and
    `DEPLOY_KNOWN_HOSTS` (the output of `ssh-keyscan -t ed25519 <VPS address>`,
    checked against the host key on the VPS).

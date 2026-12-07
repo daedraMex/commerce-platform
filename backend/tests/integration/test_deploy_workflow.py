@@ -125,7 +125,7 @@ def test_every_outcome_is_reported_to_telegram():
 
     assert len(report) == 1
     assert report[0]["if"] == "always()"
-    assert report[0]["env"]["TELEGRAM_BOT_TOKEN"] == "${{ secrets.TELEGRAM_BOT_TOKEN }}"
+    assert report[0]["env"]["TELEGRAM_BOT_TOKEN"] == "${{ secrets.ALERTS_TELEGRAM_BOT_TOKEN }}"
     assert "rolled back" in report[0]["run"]
     assert "--data-urlencode" in report[0]["run"]
 
@@ -135,5 +135,5 @@ def test_secrets_reach_only_the_steps_that_need_them():
         text = yaml.safe_dump(item)
         if "secrets.DEPLOY_SSH_KEY" in text:
             assert item["name"] == "Prepare SSH to the VPS"
-        if "secrets.TELEGRAM_BOT_TOKEN" in text:
+        if "secrets.ALERTS_TELEGRAM_BOT_TOKEN" in text:
             assert item["name"] == "Report to Telegram"
