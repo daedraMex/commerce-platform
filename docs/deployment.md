@@ -70,13 +70,20 @@ suspension (verified 26 November 2026, 24–48 h).
   `docker-compose.prod.yml`, with the services `api`, `worker`, `beat`,
   `console`, `migrate`, `postgres` and `redis`. It is one project per
   environment, not a separate Dokploy application per service.
-- Every service joins `dokploy-network` and gets its domain through the Traefik
-  labels Dokploy expects; no second proxy. Router and service names are
+- Only `api` and `console` join `dokploy-network`, and they get their domains
+  through the Traefik labels Dokploy expects; no second proxy. `postgres`,
+  `redis`, `migrate`, `worker` and `beat` stay on the project's own `private`
+  network (`api` joins both). Both environments share `dokploy-network`, where a
+  service name like `postgres` or `redis` would resolve to either environment's
+  container, so staging could reach production's database or Celery broker. Router and service names are
   namespaced with the Compose project name (`${COMPOSE_PROJECT_NAME}`), because
   both environments share one Traefik and fixed names like `api` would collide.
 - The `api` service publishes two routers: `${COMPOSE_PROJECT_NAME}-api` for
   `API_DOMAIN` and `${COMPOSE_PROJECT_NAME}-label` for `LABEL_HOST`, the printed
-  QR label links, both pointing at port 8000. Production sets
+  QR label links. Both name the one Traefik service `${COMPOSE_PROJECT_NAME}-api`
+  (port 8000) explicitly: when a container defines more than one service and a
+  router names none, Traefik drops all of that container's routers and the host
+  answers its own `404 page not found`. Production sets
   `LABEL_HOST=q.berlekgroup.com` (covered by `ALLOWED_HOSTS`). Staging exposes no
   label host, so it leaves `LABEL_HOST` empty; the label router then falls back
   to that project's `API_DOMAIN` (and to `disabled.invalid` when that is also
@@ -106,7 +113,8 @@ suspension (verified 26 November 2026, 24–48 h).
   `BEAT_MEMORY_LIMIT`, `CONSOLE_MEMORY_LIMIT`, `MIGRATE_MEMORY_LIMIT`,
   `POSTGRES_MEMORY_LIMIT` and `REDIS_MEMORY_LIMIT` in the staging Dokploy
   project. Postgres and Redis publish no host ports; the API and console are
-  reached only through Traefik on `dokploy-network`.
+  reached only through Traefik on `dokploy-network`, and the console calls the API
+  through `API_BASE_URL`, not a container name.
 
 ## Database extensions
 

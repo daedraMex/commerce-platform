@@ -79,15 +79,37 @@ def test_migrations_run_once_before_api_worker_and_beat():
         assert "migrate" not in command
 
 
-def test_all_services_join_the_dokploy_network():
+PRIVATE_SERVICES = ("postgres", "redis", "migrate", "worker", "beat")
+
+
+def test_data_and_background_services_stay_on_the_project_network():
+    # Staging and production share dokploy-network on one VPS. A service on it registers its
+    # name (postgres, redis) as a DNS alias there, so two environments would resolve each
+    # other's database and broker. Only the project's own network may carry them.
+    compose = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
+    services = compose["services"]
+    private = compose["networks"]["private"]
+
+    assert private.get("external") is not True
+    assert "name" not in private, "a fixed name would be shared by both environments"
+    for name in PRIVATE_SERVICES:
+        assert services[name]["networks"] == ["private"], f"{name} must not join dokploy-network"
+
+
+def test_only_traefik_facing_services_join_the_dokploy_network():
     compose = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
     services = compose["services"]
 
     assert compose["networks"]["dokploy-network"]["external"] is True
     assert compose["networks"]["dokploy-network"]["name"] == "dokploy-network"
-
-    for name, service in services.items():
-        assert "dokploy-network" in service["networks"], f"{name} is off dokploy-network"
+    # The API reaches Postgres and Redis on the project network; Traefik reaches it on
+    # dokploy-network. The console only talks to the API through API_BASE_URL.
+    assert sorted(services["api"]["networks"]) == ["dokploy-network", "private"]
+    assert services["console"]["networks"] == ["dokploy-network"]
+    joined = {
+        name for name, service in services.items() if "dokploy-network" in service["networks"]
+    }
+    assert joined == {"api", "console"}
 
 
 def test_api_and_console_have_traefik_routers():
@@ -113,7 +135,28 @@ def test_api_has_a_label_router_for_the_label_host():
     assert rule == "Host(`${LABEL_HOST:-${API_DOMAIN:-disabled.invalid}}`)"
     assert service_labels[f"traefik.http.routers.{prefix}.entrypoints"] == "websecure"
     assert service_labels[f"traefik.http.routers.{prefix}.tls.certresolver"] == "letsencrypt"
-    assert service_labels[f"traefik.http.services.{prefix}.loadbalancer.server.port"] == "8000"
+    # Same port, same backend: the label router reuses the API's Traefik service.
+    assert service_labels[f"traefik.http.routers.{prefix}.service"] == "${COMPOSE_PROJECT_NAME}-api"
+
+
+def test_every_router_names_one_service_its_container_defines():
+    # Traefik links a router to a service automatically only when its container defines
+    # exactly one service. With two and no explicit `.service`, it drops every router of
+    # that container, so the host answers Traefik's own "404 page not found".
+    services = load_services()
+
+    for name in ("api", "console"):
+        service_labels = labels(services[name])
+        routers = {
+            key.split(".")[3] for key in service_labels if key.startswith("traefik.http.routers.")
+        }
+        defined = {
+            key.split(".")[3] for key in service_labels if key.startswith("traefik.http.services.")
+        }
+        assert len(defined) == 1, f"{name} defines {sorted(defined)}"
+        for router in routers:
+            target = service_labels.get(f"traefik.http.routers.{router}.service")
+            assert target in defined, f"{router} on {name} must name one of {sorted(defined)}"
 
 
 def test_traefik_router_and_service_names_are_unique_per_environment():
