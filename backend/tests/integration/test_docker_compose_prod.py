@@ -213,3 +213,38 @@ def test_api_worker_and_beat_receive_observability_and_backup_settings():
         environment = services[name]["environment"]
         missing = OBSERVABILITY_AND_BACKUP_VARIABLES - set(environment)
         assert missing == set(), f"{name} is missing {sorted(missing)}"
+
+
+APP_SERVICES = ("api", "worker", "beat", "migrate", "console")
+
+
+def test_app_services_always_pull_so_a_moved_alias_is_deployed():
+    # The pipeline deploys by moving :staging / :prod to a new digest (ADR-0036, #264);
+    # without pull_policy: always, `compose up` keeps the image it already has.
+    services = load_services()
+
+    for name in APP_SERVICES:
+        assert services[name]["pull_policy"] == "always", name
+
+
+def test_the_version_comes_from_the_image_not_the_environment():
+    # A moving alias keeps the same Dokploy variables, so only the image can say which
+    # commit runs; the health gate compares it with the commit it deployed.
+    raw = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
+
+    assert "APP_VERSION" not in raw["x-backend-environment"]
+    assert "SENTRY_RELEASE" not in raw["x-console-environment"]
+
+
+def test_migrate_checks_the_deploy_and_can_back_up_before_migrating():
+    migrate = load_services()["migrate"]
+    command = command_text(migrate)
+
+    check = command.index("manage.py check --deploy")
+    backup = command.index("manage.py backup_database --mode predeploy")
+    migration = command.index("manage.py migrate --noinput")
+    assert check < backup < migration
+    assert '"$${PREDEPLOY_BACKUP:-}" = "1"' in command
+    assert command.count("&&") >= 2, "a failed check or backup must stop the migration"
+    assert migrate["environment"]["PREDEPLOY_BACKUP"] == "${PREDEPLOY_BACKUP:-}"
+    assert migrate["environment"]["SECRET_KEY"] == "${SECRET_KEY}"

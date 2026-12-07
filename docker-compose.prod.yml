@@ -42,7 +42,6 @@ x-backend-environment: &backend-environment
   R2_REGION_NAME: ${R2_REGION_NAME:-auto}
   MEDIA_BASE_URL: ${MEDIA_BASE_URL}
   CREDENTIALS_ENCRYPTION_KEYS: ${CREDENTIALS_ENCRYPTION_KEYS}
-  APP_VERSION: ${APP_VERSION:-latest}
   SENTRY_DSN: ${SENTRY_DSN}
   SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT}
   BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL: ${BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL}
@@ -56,7 +55,6 @@ x-console-environment: &console-environment
   API_BASE_URL: ${API_BASE_URL}
   SENTRY_DSN: ${SENTRY_DSN}
   SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT}
-  SENTRY_RELEASE: ${SENTRY_RELEASE}
 
 services:
   postgres:
@@ -103,9 +101,20 @@ services:
 
   migrate:
     image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
+    pull_policy: always
     restart: "no"
-    command: ["python", "manage.py", "migrate", "--noinput"]
-    environment: *backend-environment
+    # One step before api, worker and beat (ADR-0036): fail on deploy-check errors,
+    # write the predeploy/ backup when PREDEPLOY_BACKUP=1 (production only), then migrate.
+    command:
+      - sh
+      - -c
+      - >-
+        python manage.py check --deploy
+        && if [ "$${PREDEPLOY_BACKUP:-}" = "1" ]; then python manage.py backup_database --mode predeploy; fi
+        && python manage.py migrate --noinput
+    environment:
+      <<: *backend-environment
+      PREDEPLOY_BACKUP: ${PREDEPLOY_BACKUP:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -126,6 +135,7 @@ services:
 
   api:
     image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
+    pull_policy: always
     restart: unless-stopped
     command:
       - gunicorn
@@ -180,6 +190,7 @@ services:
 
   worker:
     image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
+    pull_policy: always
     restart: unless-stopped
     command: ["celery", "-A", "config", "worker", "--loglevel=info"]
     environment: *backend-environment
@@ -207,6 +218,7 @@ services:
 
   beat:
     image: ${BACKEND_IMAGE:-ghcr.io/daedramex/commerce-platform/backend:latest}
+    pull_policy: always
     restart: unless-stopped
     command:
       - celery
@@ -240,6 +252,7 @@ services:
 
   console:
     image: ${CONSOLE_IMAGE:-ghcr.io/daedramex/commerce-platform/console:latest}
+    pull_policy: always
     restart: unless-stopped
     environment: *console-environment
     expose:
