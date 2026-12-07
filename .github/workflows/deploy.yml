@@ -1,7 +1,8 @@
 name: Deploy
 
 # Deploy half of the release pipeline (ADR-0036, #264). Staging follows every image
-# built for main; production follows a vX.Y.Z tag on a commit that was already built.
+# built for main ("Release images" runs from CI's workflow_run, so its event is
+# workflow_run, not push); production follows a vX.Y.Z tag on a commit that was already built.
 # Nothing is rebuilt: a deploy moves the :staging or :prod alias to the digest built
 # for that commit, asks the VPS to redeploy over a forced SSH command, and health-gates
 # the result. A failed gate moves the alias back to the previous digest and alerts.
@@ -28,7 +29,8 @@ jobs:
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
       || (github.event_name == 'workflow_run'
           && github.event.workflow_run.conclusion == 'success'
-          && github.event.workflow_run.event == 'push'
+          && github.event.workflow_run.event == 'workflow_run'
+          && github.event.workflow_run.head_branch == 'main'
           && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     # Production secrets live only in the production environment, which accepts
