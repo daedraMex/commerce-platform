@@ -45,8 +45,26 @@ def test_staging_follows_built_images_and_production_follows_tags():
     condition = job()["if"]
     assert "startsWith(github.ref, 'refs/tags/v')" in condition
     assert "github.event.workflow_run.conclusion == 'success'" in condition
-    assert "github.event.workflow_run.event == 'push'" in condition
+    # "Release images" is itself started by CI's workflow_run, never by a push, so the
+    # run that reaches this workflow has event workflow_run on main (staging deploy of
+    # bf9289e was skipped when this required 'push').
+    assert "github.event.workflow_run.event == 'workflow_run'" in condition
+    assert "github.event.workflow_run.event == 'push'" not in condition
+    assert "github.event.workflow_run.head_branch == 'main'" in condition
     assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
+
+
+def test_release_images_is_only_started_by_ci_on_main():
+    # The deploy trusts a successful "Release images" run; that run's own guard is what
+    # makes it a green push to main.
+    release = yaml.safe_load(RELEASE_IMAGES.read_text(encoding="utf-8"))
+    condition = release["jobs"]["images"]["if"]
+
+    assert release["on"] == {
+        "workflow_run": {"workflows": ["CI"], "types": ["completed"], "branches": ["main"]}
+    }
+    assert "github.event.workflow_run.event == 'push'" in condition
+    assert "github.event.workflow_run.conclusion == 'success'" in condition
 
 
 def test_only_a_tag_run_uses_the_production_environment():
