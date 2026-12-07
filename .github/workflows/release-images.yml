@@ -41,7 +41,7 @@ jobs:
           - image: console
             context: .
             dockerfile: web/console/Dockerfile
-            build-args: ""
+            build-args: SENTRY_RELEASE=sha-${{ github.event.workflow_run.head_sha }}
     env:
       IMAGE: ghcr.io/daedramex/commerce-platform/${{ matrix.image }}
       TAG: sha-${{ github.event.workflow_run.head_sha }}
