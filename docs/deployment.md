@@ -356,6 +356,10 @@ points at either environment when these values change.
   `release=APP_VERSION`. The backend and Quetzal report to separate Sentry
   projects: `docker-compose.prod.yml` maps Dokploy's `BACKEND_SENTRY_DSN` and
   `CONSOLE_SENTRY_DSN` to each container's `SENTRY_DSN`.
+  When the backend runs with `DEBUG=False` or Quetzal runs with
+  `NODE_ENV=production` and `SENTRY_DSN` is empty, both log one error line at
+  startup, `SENTRY_DSN is not set: error tracking is disabled`, and keep
+  serving; development stays quiet and the DSN value is never logged.
 - **Better Stack** monitors the API readiness endpoint and Quetzal, and holds
   dead-man's-switch heartbeats for the Celery beat sweep and the daily backup.
   The backend pings `BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL` after each

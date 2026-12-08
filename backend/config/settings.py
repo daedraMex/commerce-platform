@@ -92,6 +92,7 @@ if _label_whatsapp_number.strip() and not is_valid_whatsapp_number(LABEL_WHATSAP
     )
 
 INSTALLED_APPS = [
+    "config.apps.PlatformConfig",
     "config.admin.PlatformAdminConfig",
     "django.contrib.auth",
     "django.contrib.contenttypes",
