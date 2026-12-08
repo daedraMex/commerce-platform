@@ -10,6 +10,15 @@ STORE_SLUG_MAX_LENGTH = 50
 STORE_SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 _STORE_SLUG_REGEX = re.compile(STORE_SLUG_PATTERN)
 
+# Root paths that belong to the platform, not to a label link: a store slug may never
+# take one, or its printed labels would never reach the label redirect (ADR-0035).
+RESERVED_ROOT_SEGMENTS = frozenset({"admin", "api", "media", "static"})
+
+
+def is_reserved_root_segment(value: str) -> bool:
+    """Return whether ``value`` is a reserved root segment, ignoring case."""
+    return isinstance(value, str) and value.lower() in RESERVED_ROOT_SEGMENTS
+
 
 def is_valid_store_slug(value: str) -> bool:
     """Return whether ``value`` is a store slug, without normalizing it."""

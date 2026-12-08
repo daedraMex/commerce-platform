@@ -23,6 +23,11 @@ one updates this file and every consumer in the same pull request.
 | Missing number for an otherwise valid label | `404` with the friendly HTML page |
 | Other HTTP methods | `405`; `GET` and `HEAD` are accepted |
 
+`RESERVED_ROOT_SEGMENTS` in `apps.shared.domain.store` is the one list of names the
+platform owns at the root. The label route's negative lookahead is built from it, and store
+slug validation rejects those names in any case, so a reserved name can never be a store
+slug and every store's label links reach this route.
+
 ### Not-found page
 
 The page is minimal, always carries `X-Robots-Tag: noindex` and a `robots` meta tag with

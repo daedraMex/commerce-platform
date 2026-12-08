@@ -35,6 +35,14 @@ def test_rejects_a_malformed_slug_and_creates_no_store(slug):
     assert not Store.objects.exists()
 
 
+@pytest.mark.parametrize("slug", ["admin", "api", "media", "static", "Admin"])
+def test_rejects_a_reserved_root_name_and_creates_no_store(slug):
+    with pytest.raises(CommandError, match="reserved"):
+        run_create_store(slug, name="Reserved")
+
+    assert not Store.objects.exists()
+
+
 def test_rejects_a_duplicate_slug_and_leaves_the_existing_store_unchanged():
     run_create_store("home", name="Home")
 
