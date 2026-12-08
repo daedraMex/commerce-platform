@@ -248,3 +248,11 @@ def test_migrate_checks_the_deploy_and_can_back_up_before_migrating():
     assert command.count("&&") >= 2, "a failed check or backup must stop the migration"
     assert migrate["environment"]["PREDEPLOY_BACKUP"] == "${PREDEPLOY_BACKUP:-}"
     assert migrate["environment"]["SECRET_KEY"] == "${SECRET_KEY}"
+
+
+def test_backend_and_console_report_to_their_own_sentry_projects():
+    # One shared Dokploy variable would send backend errors to the console project.
+    raw = yaml.safe_load(COMPOSE_FILE.read_text(encoding="utf-8"))
+
+    assert raw["x-backend-environment"]["SENTRY_DSN"] == "${BACKEND_SENTRY_DSN}"
+    assert raw["x-console-environment"]["SENTRY_DSN"] == "${CONSOLE_SENTRY_DSN}"
