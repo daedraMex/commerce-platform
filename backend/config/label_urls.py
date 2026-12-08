@@ -1,11 +1,21 @@
+import re
+
 from django.urls import re_path
 
 from apps.catalog.labels import label_not_found, label_redirect
+from apps.shared.domain.store import RESERVED_ROOT_SEGMENTS
+
+
+def _reserved_root_prefixes():
+    """A negative lookahead for the platform's root paths, built from the one list."""
+    names = "|".join(re.escape(segment) for segment in sorted(RESERVED_ROOT_SEGMENTS))
+    return rf"(?!(?i:{names})(?:/|$))"
+
 
 # Frozen label links (ADR-0035) live at the root, not under the versioned API.
 # The store segment is matched in any case and a trailing slash is accepted, so a label link
 # that a QR encoder uppercased or a browser completed still reaches its store.
-LABEL_RESERVED_PREFIXES = r"(?!(?:media|static|admin|api)(?:/|$))"
+LABEL_RESERVED_PREFIXES = _reserved_root_prefixes()
 
 
 def label_redirect_pattern():

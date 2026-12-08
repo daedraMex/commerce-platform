@@ -4,7 +4,11 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 
-from apps.shared.domain.store import STORE_SLUG_MAX_LENGTH, is_valid_store_slug
+from apps.shared.domain.store import (
+    STORE_SLUG_MAX_LENGTH,
+    is_reserved_root_segment,
+    is_valid_store_slug,
+)
 from apps.shared.domain.whatsapp import (
     WHATSAPP_NUMBER_PATTERN,
     is_valid_whatsapp_number,
@@ -20,6 +24,12 @@ WHATSAPP_NUMBER_MAX_LENGTH = 32
 
 
 def validate_store_slug(value):
+    # Checked before the shape rule so any casing of a reserved name gets its own code.
+    if is_reserved_root_segment(value):
+        raise ValidationError(
+            "This name is reserved for a root route and cannot be a store slug.",
+            code="reserved_store_slug",
+        )
     if not is_valid_store_slug(value):
         raise ValidationError(
             "Use lowercase letters and digits separated by single hyphens.",
