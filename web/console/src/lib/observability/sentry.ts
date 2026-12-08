@@ -1,5 +1,8 @@
 import * as Sentry from "@sentry/nextjs";
 
+export const SENTRY_DISABLED_MESSAGE =
+  "SENTRY_DSN is not set: error tracking is disabled";
+
 export type SentryEnvironment = {
   [name: string]: string | undefined;
 };
@@ -9,6 +12,9 @@ export function initSentryServer(
 ): boolean {
   const dsn = env.SENTRY_DSN?.trim();
   if (!dsn) {
+    if (env.NODE_ENV === "production") {
+      console.error(SENTRY_DISABLED_MESSAGE);
+    }
     return false;
   }
 
