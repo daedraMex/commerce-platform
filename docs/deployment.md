@@ -333,7 +333,7 @@ configuration from the container environment:
 | Variable | Purpose |
 | --- | --- |
 | `API_BASE_URL` | Backend base URL (`https://api.berlekgroup.com` or staging) |
-| `SENTRY_DSN` | Enables server-side error reporting when set |
+| `SENTRY_DSN` | Enables server-side error reporting when set; Dokploy sets it as `CONSOLE_SENTRY_DSN` (the console project's DSN) |
 | `SENTRY_ENVIRONMENT` | Sentry environment (`staging` or `production`) |
 | `SENTRY_RELEASE` | Sentry release; baked into the image as `sha-<gitsha>` at build time |
 
@@ -353,7 +353,9 @@ points at either environment when these values change.
 - **Sentry** (Django, Celery, Quetzal) reports errors; Telegram alerts fire only
   for new issues and regressions, not every event. PII is off. The backend reads
   `SENTRY_DSN` and `SENTRY_ENVIRONMENT` and tags every event with
-  `release=APP_VERSION`.
+  `release=APP_VERSION`. The backend and Quetzal report to separate Sentry
+  projects: `docker-compose.prod.yml` maps Dokploy's `BACKEND_SENTRY_DSN` and
+  `CONSOLE_SENTRY_DSN` to each container's `SENTRY_DSN`.
 - **Better Stack** monitors the API readiness endpoint and Quetzal, and holds
   dead-man's-switch heartbeats for the Celery beat sweep and the daily backup.
   The backend pings `BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL` after each
@@ -377,7 +379,7 @@ same set, because the worker runs the sweep and the backup and beat schedules th
 
 | Variable | Purpose |
 | --- | --- |
-| `SENTRY_DSN` | Enables Django and Celery error reporting when set |
+| `SENTRY_DSN` | Enables Django and Celery error reporting when set; Dokploy sets it as `BACKEND_SENTRY_DSN` (the backend project's DSN) |
 | `SENTRY_ENVIRONMENT` | Sentry environment (`staging` or `production`) |
 | `BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL` | Pinged after each successful stale-photo sweep; empty skips |
 | `BETTER_STACK_BACKUP_HEARTBEAT_URL` | Pinged after a successful daily backup; empty skips |
