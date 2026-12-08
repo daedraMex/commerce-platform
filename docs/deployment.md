@@ -337,6 +337,13 @@ configuration from the container environment:
 | `SENTRY_ENVIRONMENT` | Sentry environment (`staging` or `production`) |
 | `SENTRY_RELEASE` | Sentry release; baked into the image as `sha-<gitsha>` at build time |
 
+The console refuses to start without `API_BASE_URL`: in production (and when the
+API mocking mode is off) a missing, empty, whitespace-only or invalid
+(non-http/https) value stops the server during `instrumentation.ts` `register()`,
+so the container healthcheck fails instead of serving a console whose sign-in
+always fails. The error names the variable and never prints its value. Development
+and tests keep `http://127.0.0.1:8000` as the default.
+
 No build argument or public variable changes the image between environments
 (`SENTRY_RELEASE` names the commit, not the environment); the same digest
 points at either environment when these values change.

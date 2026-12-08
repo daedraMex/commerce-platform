@@ -1,7 +1,51 @@
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
 
-export function apiBaseUrl(): string {
-  return (process.env.API_BASE_URL ?? DEFAULT_API_BASE_URL).replace(/\/$/, "");
+interface RuntimeEnvironment {
+  NODE_ENV?: string;
+  API_BASE_URL?: string;
+  NEXT_PUBLIC_API_MOCKING?: string;
+}
+
+function configuredApiBaseUrl(env: RuntimeEnvironment): string | undefined {
+  const value = env.API_BASE_URL?.trim();
+  return value ? value.replace(/\/$/, "") : undefined;
+}
+
+function isProductionServer(env: RuntimeEnvironment): boolean {
+  return (
+    env.NODE_ENV === "production" &&
+    env.NEXT_PUBLIC_API_MOCKING !== "enabled"
+  );
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function apiBaseUrl(env: RuntimeEnvironment = process.env): string {
+  const configured = configuredApiBaseUrl(env);
+
+  if (configured === undefined) {
+    if (isProductionServer(env)) {
+      throw new Error(
+        "API_BASE_URL is required in production; refusing to start without an http or https URL.",
+      );
+    }
+    return DEFAULT_API_BASE_URL;
+  }
+
+  if (isProductionServer(env) && !isHttpUrl(configured)) {
+    throw new Error(
+      "API_BASE_URL is invalid in production; refusing to start without an http or https URL.",
+    );
+  }
+
+  return configured;
 }
 
 function backendUrl(path: string): string {
