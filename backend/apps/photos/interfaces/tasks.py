@@ -11,6 +11,7 @@ from apps.photos.application.process_photo import ProcessPhotoSubmission
 from apps.photos.application.sweep_stale_processing import SweepStaleProcessing
 from apps.shared.domain.exceptions import NotFoundError
 from apps.shared.domain.store import StoreReference
+from apps.shared.heartbeat import ping_heartbeat
 from config.dependencies import (
     get_catalog_service,
     get_photo_processor,
@@ -77,3 +78,4 @@ def sweep_stale_photo_processing(store_id=None):
         repository=get_photo_submission_repository(),
         stale_after=settings.PHOTO_PROCESSING_STALE_AFTER,
     )(timezone.now(), store=store)
+    ping_heartbeat(settings.BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL)

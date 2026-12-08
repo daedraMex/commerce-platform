@@ -202,7 +202,10 @@ The weekly Hostinger snapshot covers the whole VM. The restore path we test is a
 logical PostgreSQL dump kept off the VPS.
 
 - Daily `pg_dump -Fc` of the app database plus `pg_dumpall --globals-only`, at
-  03:00 America/Mexico_City, through `manage.py backup_database`.
+  03:00 America/Mexico_City, through `manage.py backup_database`. Celery beat
+  schedules it as the platform task `apps.shared.tasks.backup_database`: it takes
+  no store and dumps the whole database. The schedule is pinned to Mexico City,
+  so changing `CELERY_TIMEZONE` or `USE_TZ` never moves it.
 - Dumps are age-encrypted before upload to the environment's backup bucket. The
   command needs `R2_BACKUP_BUCKET_NAME`, `R2_BACKUP_ACCESS_KEY_ID`,
   `R2_BACKUP_SECRET_ACCESS_KEY`, `BACKUP_AGE_RECIPIENT` and `BACKUP_ENVIRONMENT`
@@ -223,6 +226,13 @@ logical PostgreSQL dump kept off the VPS.
   throwaway Postgres of the same major version (read from
   `docker-compose.prod.yml`), runs `migrate --check` and a row-count smoke
   check, and alerts Telegram on failure. It uses a read-only bucket token.
+- A failed dump, encryption or upload posts one Telegram alert through
+  `apps.shared.notifications`: it names the environment, the mode and the failed
+  step, and never the URL, keys, age recipient or dump contents. The backup still
+  exits non-zero.
+- After every upload of a successful daily run the task pings
+  `BETTER_STACK_BACKUP_HEARTBEAT_URL` (empty skips the ping). A failure never
+  pings it, so a backup that silently stops running alerts.
 - A restored database without `CREDENTIALS_ENCRYPTION_KEYS` loses stored
   integration credentials. No credentials exist in 6a; this is a Phase 6
   checklist item.
@@ -341,9 +351,15 @@ points at either environment when these values change.
 ## Observability
 
 - **Sentry** (Django, Celery, Quetzal) reports errors; Telegram alerts fire only
-  for new issues and regressions, not every event. PII is off.
+  for new issues and regressions, not every event. PII is off. The backend reads
+  `SENTRY_DSN` and `SENTRY_ENVIRONMENT` and tags every event with
+  `release=APP_VERSION`.
 - **Better Stack** monitors the API readiness endpoint and Quetzal, and holds
   dead-man's-switch heartbeats for the Celery beat sweep and the daily backup.
+  The backend pings `BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL` after each
+  successful stale-photo sweep, and `BETTER_STACK_BACKUP_HEARTBEAT_URL` after
+  every upload of a successful daily backup. Beat schedules the sweep every five
+  minutes, so a stopped beat leaves both heartbeats unpinned and alerts.
 - **Telegram** (one bot, one chat) receives: new/regression Sentry issue, API or
   Quetzal down, beat or backup missed, weekly restore-test failure, deploy
   result, and disk above 80% or memory above 90%.
@@ -354,6 +370,22 @@ points at either environment when these values change.
   it. Shipping can be added later without changing the log format.
 - Free-tier limits of Sentry and Better Stack are checked when the tickets are
   built; they are not hardcoded here.
+
+The backend containers get these values from their explicit environment block in
+`docker-compose.prod.yml`; `api`, `worker`, `beat` and `migrate` all receive the
+same set, because the worker runs the sweep and the backup and beat schedules them.
+
+| Variable | Purpose |
+| --- | --- |
+| `SENTRY_DSN` | Enables Django and Celery error reporting when set |
+| `SENTRY_ENVIRONMENT` | Sentry environment (`staging` or `production`) |
+| `BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL` | Pinged after each successful stale-photo sweep; empty skips |
+| `BETTER_STACK_BACKUP_HEARTBEAT_URL` | Pinged after a successful daily backup; empty skips |
+| `R2_BACKUP_BUCKET_NAME` | Bucket that receives encrypted dumps |
+| `R2_BACKUP_ACCESS_KEY_ID` | Write-only token for the backup bucket |
+| `R2_BACKUP_SECRET_ACCESS_KEY` | Secret for the backup bucket token |
+| `BACKUP_AGE_RECIPIENT` | Public age key that encrypts dumps |
+| `BACKUP_ENVIRONMENT` | `production` or `staging`; no default |
 
 ## VPS resource alerts
 

@@ -1,9 +1,10 @@
 """Dump, encrypt and upload a restorable PostgreSQL backup.
 
-The daily cron entry runs the default mode; the release pipeline runs the predeploy
-mode before production migrations. See docs/deployment.md.
+The daily Celery beat task runs the default mode; the release pipeline runs the
+predeploy mode before production migrations. See docs/deployment.md.
 """
 
+import logging
 import os
 import re
 import subprocess
@@ -15,6 +16,10 @@ import boto3
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
+
+from apps.shared import notifications
+
+logger = logging.getLogger(__name__)
 
 DAILY = "daily"
 MONTHLY = "monthly"
@@ -157,6 +162,21 @@ def upload_file(client, bucket, key, path):
     client.upload_file(str(path), bucket, key)
 
 
+def notify_failure(*, environment, mode, step, error):
+    """Alert Telegram without ever putting a URL, key, recipient or dump in the message."""
+    detail = (
+        f"Environment: {environment}\nMode: {mode}\nStep: {step}\nError: {type(error).__name__}"
+    )
+    try:
+        notifications.notify_operational_failure("backup", detail)
+    except Exception as notification_error:
+        # A broken notifier must never hide the backup failure the caller has to see.
+        logger.warning(
+            "Backup failure notification failed",
+            extra={"error": type(notification_error).__name__},
+        )
+
+
 class Command(BaseCommand):
     help = "Dump the database, encrypt it with age and upload it to the backup bucket."
 
@@ -165,7 +185,7 @@ class Command(BaseCommand):
             "--mode",
             choices=(DAILY, PREDEPLOY),
             default=DAILY,
-            help="daily for the cron backup, predeploy before production migrations.",
+            help="daily for the scheduled backup, predeploy before production migrations.",
         )
 
     def handle(self, *args, mode=DAILY, **options):
@@ -185,32 +205,41 @@ class Command(BaseCommand):
         now = current_time()
         timestamp = now.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
         prefixes = prefixes_for(mode, environment, now.day)
-        client = create_s3_client()
+        step = "connect"
 
-        with tempfile.TemporaryDirectory(prefix="database-backup-") as directory:
-            workdir = Path(directory)
-            plain_database = workdir / "database.dump"
-            plain_globals = workdir / "globals.sql"
-            encrypted_database = workdir / "database.dump.age"
-            encrypted_globals = workdir / "globals.sql.age"
+        try:
+            client = create_s3_client()
 
-            dump_database(plain_database, plain_globals)
-            encrypt_file(plain_database, encrypted_database, recipient)
-            encrypt_file(plain_globals, encrypted_globals, recipient)
-            plain_database.unlink()
-            plain_globals.unlink()
+            with tempfile.TemporaryDirectory(prefix="database-backup-") as directory:
+                workdir = Path(directory)
+                plain_database = workdir / "database.dump"
+                plain_globals = workdir / "globals.sql"
+                encrypted_database = workdir / "database.dump.age"
+                encrypted_globals = workdir / "globals.sql.age"
 
-            files = [
-                ("database.dump", encrypted_database),
-                ("globals.sql", encrypted_globals),
-            ]
-            for prefix in prefixes:
-                for filename, path in files:
-                    key = backup_key(
-                        prefix,
-                        timestamp=timestamp,
-                        app_version=settings.APP_VERSION,
-                        filename=filename,
-                    )
-                    upload_file(client, bucket, key, path)
-                    self.stdout.write(f"Uploaded {key}")
+                step = "dump"
+                dump_database(plain_database, plain_globals)
+                step = "encrypt"
+                encrypt_file(plain_database, encrypted_database, recipient)
+                encrypt_file(plain_globals, encrypted_globals, recipient)
+                plain_database.unlink()
+                plain_globals.unlink()
+
+                step = "upload"
+                files = [
+                    ("database.dump", encrypted_database),
+                    ("globals.sql", encrypted_globals),
+                ]
+                for prefix in prefixes:
+                    for filename, path in files:
+                        key = backup_key(
+                            prefix,
+                            timestamp=timestamp,
+                            app_version=settings.APP_VERSION,
+                            filename=filename,
+                        )
+                        upload_file(client, bucket, key, path)
+                        self.stdout.write(f"Uploaded {key}")
+        except Exception as error:
+            notify_failure(environment=environment, mode=mode, step=step, error=error)
+            raise
