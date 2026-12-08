@@ -7,6 +7,22 @@ from apps.stores.models import ACCENT_COLOR_DEFAULT, Store
 pytestmark = pytest.mark.django_db
 
 
+@pytest.mark.parametrize("slug", ["admin", "api", "media", "static", "Admin", "API", "MEDIA"])
+def test_full_clean_rejects_a_reserved_root_name_as_a_store_slug(slug):
+    store = Store(slug=slug, name="Reserved")
+
+    with pytest.raises(ValidationError) as error:
+        store.full_clean()
+
+    codes = [message.code for message in error.value.error_dict["slug"]]
+    assert "reserved_store_slug" in codes
+
+
+@pytest.mark.parametrize("slug", ["anime", "kawaii", "llaveros", "home"])
+def test_full_clean_accepts_an_ordinary_store_slug(slug):
+    Store(slug=slug, name="Shop").full_clean()
+
+
 @pytest.mark.parametrize("domain", ["Home.Example.com", ""])
 def test_the_database_rejects_a_domain_that_skips_normalization(domain):
     store = Store.objects.create(slug="home", name="Home")
