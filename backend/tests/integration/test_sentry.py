@@ -1,6 +1,7 @@
 import importlib
 
 import environ
+import sentry_sdk
 from django.test import override_settings
 from sentry_sdk.integrations.celery import CeleryIntegration
 from sentry_sdk.integrations.django import DjangoIntegration
@@ -33,11 +34,30 @@ def test_sentry_initialises_with_pii_off_and_the_release(monkeypatch):
     assert options["dsn"] == "https://public@example.com/1"
     assert options["release"] == "1.2.3"
     assert options["environment"] == "production"
-    assert options["send_default_pii"] is False
     assert {type(integration) for integration in options["integrations"]} == {
         DjangoIntegration,
         CeleryIntegration,
     }
+
+
+def test_the_real_sdk_accepts_the_options_and_collects_no_personal_data():
+    # The other tests fake sentry_sdk.init, so they cannot catch an option the
+    # installed SDK rejects. This one builds a real client (it sends nothing).
+    try:
+        assert observability.init_sentry(
+            dsn="https://public@example.com/1", release="1.2.3", environment="staging"
+        )
+        collection = sentry_sdk.get_client().options["data_collection"]
+    finally:
+        sentry_sdk.init(dsn=None)
+
+    assert collection["user_info"] is False
+    assert collection["cookies"]["mode"] == "off"
+    assert collection["http_bodies"] == []
+    assert collection["url_query_params"]["mode"] == "off"
+    assert collection["stack_frame_variables"] is False
+    assert collection["database_query_data"] is False
+    assert collection["queues"] is False
 
 
 def test_an_empty_environment_is_not_sent(monkeypatch):
