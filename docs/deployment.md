@@ -164,8 +164,9 @@ Created by the owner before the first deploy:
   secret for the restore job, the public key to the app environment.
 - A Telegram bot and chat for alerts.
 - Sentry projects and Better Stack monitors/heartbeats.
-- GitHub Environments `staging` and `production`; production secrets are bound
-  to `v*` tag deployments.
+- GitHub Environments `staging`, `production` and `restore-test`; production
+  secrets are bound to `v*` tag deployments, and `restore-test` holds only what
+  the weekly restore test needs.
 
 The password manager holds a **secrets inventory**: each secret's name, where it
 is set (Dokploy or GitHub), what uses it, and how to rotate it.
@@ -226,6 +227,14 @@ logical PostgreSQL dump kept off the VPS.
   throwaway Postgres of the same major version (read from
   `docker-compose.prod.yml`), runs `migrate --check` and a row-count smoke
   check, and alerts Telegram on failure. It uses a read-only bucket token.
+  `.github/workflows/restore-test.yml` runs it on Mondays at 05:17 Mexico City
+  time, after that morning's backup, and on demand. It restores the newest
+  `daily/` dump and checks its schema against the commit that took it (the
+  `sha-<commit>` in the key): a `predeploy/` dump is taken before its own
+  migrations, so `migrate --check` against its commit would always fail. The
+  job summary lists each table's row count; `django_migrations` and
+  `stores_store` must not be empty. pg_restore errors are logged without row
+  data. Setup is under "Restore test setup (once)".
 - A failed dump, encryption or upload posts one Telegram alert through
   `apps.shared.notifications`: it names the environment, the mode and the failed
   step, and never the URL, keys, age recipient or dump contents. The backup still
@@ -316,6 +325,27 @@ In each Dokploy Compose project:
    redeploy by hand before the pipeline has created the alias once.
 8. Production only: set `PREDEPLOY_BACKUP=1` once the backup settings from #303
    are in its environment; until then the `predeploy/` dump is skipped.
+
+### Restore test setup (once)
+
+The weekly restore test runs from a schedule, so it cannot use `production`,
+which waits for a reviewer and accepts only `v*` tags. It has an environment of
+its own:
+
+1. In Cloudflare R2, a token with **Object Read only**, scoped to the production
+   backup bucket (`restore-prod`). It can list and read dumps, never write or
+   delete them.
+2. In GitHub (Settings → Environments), create `restore-test`: deployment branch
+   rule `main` only, no reviewer. Secrets: `BACKUP_AGE_IDENTITY` (the age private
+   key, from the password manager), `R2_RESTORE_ACCESS_KEY_ID` and
+   `R2_RESTORE_SECRET_ACCESS_KEY` (the read-only token),
+   `ALERTS_TELEGRAM_BOT_TOKEN` and `ALERTS_TELEGRAM_CHAT_ID`. Variables:
+   `R2_ENDPOINT_URL` (the account endpoint) and `R2_BACKUP_BUCKET_NAME` (the
+   production backup bucket).
+3. Run "Restore test" once by hand (Actions → Restore test → Run workflow) and
+   check that it is green and that its summary lists the tables.
+
+Nothing in `restore-test` reaches the VPS, Dokploy or the app's runtime secrets.
 
 ### Quetzal image
 
