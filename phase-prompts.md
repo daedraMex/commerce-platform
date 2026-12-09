@@ -310,14 +310,16 @@ Goal: run the API, the worker, the beat and Quetzal in staging and production.
   backups to external S3-compatible storage, domain and SSL.
 - Basic error tracking and structured logging from day one; manage.py check --deploy in
   CI with a production configuration.
-- One-time initial load: production starts empty. Each store's catalog is imported with
-  import_catalog from the operator's sheets, and a verification command compares what was
-  imported with the sheet (stores, categories, products, variants and SKUs) and reports
-  every mismatch. Photos from the local database are not migrated; photos are taken in
+- One-time sample load: production starts empty. The five stores and the owner are
+  created, and only a sample of a few products per store is imported with import_catalog,
+  to prove the whole path (import, photo and label link); a verification command compares
+  what was imported with the sheet (stores, categories, products, variants and SKUs) and
+  reports every mismatch. The full catalog is not captured in sheets: it enters through
+  the Phase 4c product entry, one product at a time, in one pass (entry, photo, labels). Photos from the local database are not migrated; photos are taken in
   production. The sku,quantity stock sheets are imported in Phase 5, not here.
 ```
 
-**Done when:** a staff member signs in to Quetzal in production from their phone, the imported catalog matches their sheets, and a photo taken there joins the product's carousel.
+**Done when:** a staff member signs in to Quetzal in production from their phone, the imported sample matches its sheet, and a photo taken there joins the product's carousel.
 
 ---
 
@@ -328,14 +330,22 @@ Runs right after Phase 6a. Today products only enter through import_catalog.
 ```
 Phase 4c of commerce-platform. Read AGENTS.md, GLOSSARY.md, ADR-0024 and ADR-0026.
 
-Goal: staff create a product with its variants and its photos from their phone, without
-a sheet.
+Goal: staff create a product with its variants, its photos and its labels from their
+phone, in one pass and without a sheet.
 
 - Staff endpoints guarded by catalog.manage through the Authorizer to create and edit
   products and variants, using the catalog services and rules (catalog is a CRUD module).
 - A phone-first Quetzal page: store, category, name, attributes, and the options the
   category defines to build the variants, each with its generated SKU. Saving goes
-  straight to the Phase 4b photo flow for each variant.
+  straight to the Phase 4b photo flow for each variant, then to printing its labels: staff
+  enter how many pieces of each variant they hold and get one label per piece with the
+  label link QR code (ADR-0035), name, variant and price, on 2x1" labels or 63x22 mm
+  keychain tags, on the product label printer (a 203 dpi or better thermal printer that
+  speaks TSPL, like the Zendio). Labels can be reprinted from the product page.
+- Visible online: a new product starts hidden from the online store, while already active
+  for in-person sales. Staff publish it when they choose, one or several at once; a
+  product without a main photo cannot be published. The public API shows only published
+  products.
 - Editable: name, description, attributes, each variant's price, adding variants, and
   deactivating a variant or a product.
 - Never editable: the SKU (it is printed on labels and never changes once created), the
@@ -343,7 +353,7 @@ a sheet.
   entered again in the right one. Variants are never deleted, only deactivated.
 ```
 
-**Done when:** from a phone, a staff member creates a product with two variants, photographs each one, corrects a price, and the product appears in the public API with its two SKUs.
+**Done when:** from a phone, a staff member creates a product with two variants, photographs each one, prints a label the scanner reads, corrects a price, and once published the product appears in the public API with its two SKUs.
 
 ---
 
@@ -479,10 +489,9 @@ Goal: sell at the shop counter and keep stock with the same system as the online
 - Stock count: scan with the USB scanner or the phone camera in the browser and record the
   count as an adjustment stock movement with its reason.
 - Price lookup: scan a SKU and see its price and stock.
-- Product labels from Quetzal on the label printer (Zendio Z-474, 203 dpi): staff pick
-  products and quantities, or upload a sku,quantity sheet, and get one label per piece with
-  the label link QR code (ADR-0035), name, variant and price, on 2x1" labels and 63x22 mm
-  keychain tags. It replaces the script used today for the opening inventory.
+- Batch labels: staff upload a sku,quantity sheet and get one label per piece, in the
+  same format as Phase 4c labels (printing per product already ships in Phase 4c). It
+  replaces the script used today for the opening inventory.
 - At the end of the phase, a "today's sales by channel" endpoint for the dashboards (a
   TRMNL e-ink display reads it later, outside the phases).
 ```
@@ -537,8 +546,8 @@ apps/payments (clean architecture)
   timestamps. The domain uses our own terms and never Mercado Pago identifiers or formats;
   the adapter maps them (ADR-0034).
 - Which payment provider a store uses is a per-store setting, so replacing Mercado Pago
-  means adding an adapter behind PaymentGateway, not changing orders or checkout. Today all
-  four stores use the same Mercado Pago account, stored as each store's integration
+  means adding an adapter behind PaymentGateway, not changing orders or checkout. Today every
+  store uses the same Mercado Pago account, stored as each store's integration
   credential (ADR-0020), with test mode in staging.
 - Use cases: CreatePayment (returns what the frontend needs to start checkout) and
   HandlePaymentWebhook (verifies the signature, is idempotent by the external reference,
@@ -566,7 +575,7 @@ Goal: quote and ship every non-TikTok order through Envíosperros.
   label download, pickup); staging only in development and tests.
 - Which shipping provider a store uses is a per-store setting, so replacing Envíosperros
   means adding an adapter behind ShippingProvider, not changing orders or checkout. Today
-  all four stores use the same Envíosperros account, stored as each store's integration
+  every store uses the same Envíosperros account, stored as each store's integration
   credential (ADR-0020).
 - The sales channel decides the carrier: TikTok Shop orders ship with TikTok's
   logistics; every other order through Envíosperros.
@@ -581,7 +590,7 @@ Goal: quote and ship every non-TikTok order through Envíosperros.
 
 ---
 
-## Phase 7 — Storefront and the four stores
+## Phase 7 — Storefront and the five stores
 
 Runs in its own track from Phase 4c. Everything that only reads the catalog starts now;
 the cart, checkout and confirmation are `Blocked by:` the Phase 5 order and checkout
@@ -591,7 +600,7 @@ contract and Phase 6; the product-page video is `Blocked by:` Phase 4d.
 Phase 7 of commerce-platform. Read AGENTS.md, GLOSSARY.md, ADR-0024, ADR-0027 and
 ADR-0033.
 
-Goal: the four stores, home, kawaii, llaveros and anime, live at their own domains.
+Goal: the five stores, home, kawaii, llaveros, anime and pamika, live at their own domains.
 - packages/api-client: TypeScript client generated from /api/v1/schema/, regenerated by
   a script; the storefront uses it (the mobile app generates its own Kotlin client,
   ADR-0029).
@@ -610,14 +619,14 @@ Goal: the four stores, home, kawaii, llaveros and anime, live at their own domai
   (ADR-0035), which the platform redirects to the product page. Decide the public product
   page URL here; it can change later, because labels never encode it.
 - Each store opens to the public when it is ready: its catalog loaded, its own photos
-  (only home has supplier images, ADR-0033; kawaii, llaveros and anime need our own photo
-  of every variant), and the Phase 5 features its products need (open box for the
-  squishies in kawaii, assorted bundles for the keychain dozens in llaveros). The other
+  (only home has supplier images, ADR-0033; kawaii, llaveros, anime and pamika need our
+  own photo of every variant), and the Phase 5 features its products need (open box for
+  the squishies in pamika, assorted bundles for the keychain dozens in llaveros). The other
   stores never wait for it.
-- Product lines: stores are split by audience into four: `anime` (anime merchandise:
+- Product lines: stores are split by audience into five: `anime` (anime merchandise:
   caps, t-shirts and other anime products), `kawaii` (kawaii stationery: BTS holders,
-  lomo cards, notebooks, stickers and pens; squishies, K-pop merchandise, snacks and
-  blankets), `llaveros` (keychains of every
+  lomo cards, notebooks, stickers and pens; K-pop merchandise, snacks and blankets),
+  `pamika` (toys, slimes and squishies), `llaveros` (keychains of every
   kind: kawaii, anime, superheroes and animals; retail and wholesale for resellers) and
   `home` (blankets). Keychains go to `llaveros`, not `kawaii`. Bags and backpacks go to
   `anime` or `kawaii` by design. A new store only when a line has a different buyer.
@@ -635,7 +644,7 @@ Goal: the four stores, home, kawaii, llaveros and anime, live at their own domai
   and material are category attributes, the same for every variant.
 - The same blanket design is sold in home and kawaii as two products with separate stock;
   stock is bought for each store.
-- The categories of kawaii, llaveros and anime are created as data by a script outside the
+- The categories of kawaii, llaveros, anime and pamika are created as data by a script outside the
   repository. Color, paper size, pieces, presentation (sealed box or loose piece) and
   clothing size are options, so each combination is a variant with its own SKU and stock;
   everything else is an attribute. Designs use their real suppliers (Beka, Altos, Adeko,
@@ -648,9 +657,13 @@ Goal: the four stores, home, kawaii, llaveros and anime, live at their own domai
 - Product analytics (issue #1, analytics): storefront events (views, cart, funnel,
   traffic sources) go to a dedicated tool such as PostHog, never into our PostgreSQL,
   because event volume grows fast. Business analytics stays in PostgreSQL.
+- Launches, after the stores open: new products are entered hidden and released together
+  as a launch with a date and time (for example when a live starts): at that time they are
+  all published, shown in their store's new-arrivals section and, with the Phase 9
+  agents, announced on Instagram. Until then, staff publish several at once from Phase 4c.
 ```
 
-**Done when:** each of the four stores is open at its own domain and someone has bought from it.
+**Done when:** each of the five stores is open at its own domain and someone has bought from it.
 
 ---
 
