@@ -1,0 +1,202 @@
+name: Restore test
+
+# Weekly proof that the newest production backup restores (#262; docs/deployment.md,
+# Backups). It fetches the newest daily dump with a read-only bucket token, decrypts it
+# with the age identity, restores it into a throwaway Postgres of the major version
+# docker-compose.prod.yml runs, checks the schema against the commit that took the
+# dump, smoke-checks row counts and alerts Telegram on failure. It never touches the
+# VPS. Secrets live in the `restore-test` environment, limited to main; never in
+# `production`, which needs a reviewer and accepts only v* tags.
+
+"on":
+  schedule:
+    # Mondays 11:17 UTC, 05:17 in Mexico City: after that morning's 03:00 backup.
+    - cron: "17 11 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restore-test
+  cancel-in-progress: false
+
+jobs:
+  restore:
+    name: Restore the newest production backup
+    runs-on: ubuntu-latest
+    environment: restore-test
+    timeout-minutes: 30
+    env:
+      R2_ENDPOINT_URL: ${{ vars.R2_ENDPOINT_URL }}
+      BACKUP_BUCKET: ${{ vars.R2_BACKUP_BUCKET_NAME }}
+      # Tables that every production database has rows in.
+      REQUIRED_TABLES: django_migrations stores_store
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Fetch the newest daily backup
+        id: fetch
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_RESTORE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_RESTORE_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # R2 rejects the checksums that newer AWS CLI versions add by default.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/restore"
+          mkdir -p "$work"
+          aws s3api list-objects-v2 --endpoint-url "$R2_ENDPOINT_URL" \
+            --bucket "$BACKUP_BUCKET" --prefix daily/ --output json > "$work/listing.json"
+          python3 tools/restore_test/restore_plan.py pick "$work/listing.json" > "$work/plan.txt"
+          cat "$work/plan.txt" >> "$GITHUB_OUTPUT"
+          database_key="$(sed -n 's/^database_key=//p' "$work/plan.txt")"
+          globals_key="$(sed -n 's/^globals_key=//p' "$work/plan.txt")"
+          echo "Restoring $database_key"
+          aws s3 cp --only-show-errors --endpoint-url "$R2_ENDPOINT_URL" \
+            "s3://$BACKUP_BUCKET/$database_key" "$work/database.dump.age"
+          aws s3 cp --only-show-errors --endpoint-url "$R2_ENDPOINT_URL" \
+            "s3://$BACKUP_BUCKET/$globals_key" "$work/globals.sql.age"
+
+      - name: Decrypt it with the age identity
+        id: decrypt
+        env:
+          AGE_IDENTITY: ${{ secrets.BACKUP_AGE_IDENTITY }}
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq age > /dev/null
+          work="$RUNNER_TEMP/restore"
+          umask 077
+          trap 'rm -f "$work/identity.txt"' EXIT
+          printf '%s\n' "$AGE_IDENTITY" > "$work/identity.txt"
+          age --decrypt --identity "$work/identity.txt" \
+            --output "$work/database.dump" "$work/database.dump.age"
+          age --decrypt --identity "$work/identity.txt" \
+            --output "$work/globals.sql" "$work/globals.sql.age"
+          rm -f "$work/identity.txt" "$work"/*.age
+          grep -q "CREATE ROLE" "$work/globals.sql" || {
+            echo "::error::The globals file holds no roles."
+            exit 1
+          }
+
+      # The code that wrote the dump, so its migrations are the ones the database has.
+      - name: Check out the commit that took the backup
+        id: dumped-commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          ref: ${{ steps.fetch.outputs.commit }}
+          path: dumped-commit
+
+      - name: Read the Postgres major version production runs
+        id: postgres
+        run: |
+          set -euo pipefail
+          python3 tools/restore_test/restore_plan.py postgres \
+            dumped-commit/docker-compose.prod.yml >> "$GITHUB_OUTPUT"
+
+      - name: Restore into a throwaway Postgres
+        id: restore
+        env:
+          POSTGRES_MAJOR: ${{ steps.postgres.outputs.major }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/restore"
+          docker run -d --name restore-db -e POSTGRES_PASSWORD=restore -p 5432:5432 \
+            "postgres:${POSTGRES_MAJOR}" > /dev/null
+          # Over TCP, so the image's first-start server (socket only) does not count.
+          for _ in $(seq 1 60); do
+            docker exec restore-db pg_isready -q -h 127.0.0.1 -U postgres && break
+            sleep 2
+          done
+          docker exec restore-db pg_isready -q -h 127.0.0.1 -U postgres
+          docker cp "$work/database.dump" restore-db:/tmp/database.dump
+          docker cp "$work/globals.sql" restore-db:/tmp/globals.sql
+          # The globals recreate production's roles; the one that already exists here
+          # (postgres) reports an error that is expected.
+          docker exec restore-db psql -q -U postgres -f /tmp/globals.sql > /dev/null 2>&1 || true
+          docker exec restore-db createdb -U postgres restored
+          if ! docker exec restore-db pg_restore -U postgres --exit-on-error --no-owner \
+              --no-privileges --dbname restored /tmp/database.dump 2> "$work/restore-errors.log"; then
+            # An error can quote the row it could not load: keep only what failed.
+            grep -E '^pg_restore: (error|from TOC entry)' "$work/restore-errors.log" \
+              | sed -E 's/(ERROR:).*/\1 (details withheld: may contain data)/' | head -5
+            echo "::error::pg_restore failed."
+            exit 1
+          fi
+          echo "Restored database dump for Postgres ${POSTGRES_MAJOR}."
+
+      - uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e  # v10.3.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: dumped-commit/backend/uv.lock
+
+      - name: Check migrations against the restored database
+        id: migrations
+        working-directory: dumped-commit/backend
+        env:
+          SECRET_KEY: restore-test-not-a-secret-0123456789
+          DEBUG: "False"
+          ALLOWED_HOSTS: localhost
+          DATABASE_URL: postgres://postgres:restore@localhost:5432/restored
+          REDIS_URL: redis://localhost:6379/0
+        run: |
+          set -euo pipefail
+          uv sync --locked --quiet
+          uv run python manage.py migrate --check
+
+      - name: Smoke-check row counts
+        id: smoke
+        run: |
+          set -euo pipefail
+          count() {
+            docker exec restore-db psql -U postgres -d restored -tAc "SELECT count(*) FROM \"$1\""
+          }
+          {
+            echo "### Restore test: backup taken ${{ steps.fetch.outputs.taken_at }}"
+            echo
+            echo "| Table | Rows |"
+            echo "| --- | ---: |"
+            docker exec restore-db psql -U postgres -d restored -tAc \
+              "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1" \
+              | while read -r table; do echo "| $table | $(count "$table") |"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          for table in $REQUIRED_TABLES; do
+            rows="$(count "$table")"
+            if [ "$rows" -lt 1 ]; then
+              echo "::error::$table is empty after the restore."
+              status=1
+            fi
+          done
+          exit "$status"
+
+      - name: Alert Telegram
+        id: alert
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.ALERTS_TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.ALERTS_TELEGRAM_CHAT_ID }}
+          TAKEN_AT: ${{ steps.fetch.outputs.taken_at }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
+            echo "::warning::Telegram is not configured for the restore test."
+            exit 0
+          fi
+          text="Restore test FAILED for the production backup ${TAKEN_AT:-(none found)}"
+          curl -fsS -o /dev/null "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${text}
+          ${RUN_URL}" || echo "::warning::Telegram notification failed."
+
+      - name: Remove the restored data
+        id: cleanup
+        if: always()
+        run: |
+          docker rm -f restore-db > /dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/restore"
