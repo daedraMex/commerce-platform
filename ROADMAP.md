@@ -2,8 +2,8 @@
 
 Plataforma de comercio multi-tienda (`anime`: mercancía de anime como gorras, playeras y
 otros productos de anime; `kawaii`: papelería kawaii como portatarjetas de BTS, lomo cards,
-libretas, stickers y plumas, además de squishies, mercancía de K-pop, snacks y frazadas; `llaveros`: llaveros de todo tipo, menudeo y mayoreo
-para revendedores; y `home`: frazadas) con un solo backend en Django + DRF, tiendas web en
+libretas, stickers y plumas, además de mercancía de K-pop, snacks y frazadas; `llaveros`: llaveros de todo tipo, menudeo y mayoreo
+para revendedores; `pamika`: juguetes, slimes y squishies; y `home`: frazadas) con un solo backend en Django + DRF, tiendas web en
 Next.js, app móvil en Kotlin Multiplatform y una plataforma de agentes (publicación en Instagram,
 ventas por WhatsApp, seguimiento y paquetes sugeridos).
 
@@ -220,30 +220,40 @@ Quetzal en internet con HTTPS (la cámara y el escáner del navegador solo funci
 seguro); el subdominio `q.berlekgroup.com` apunta a la plataforma, que redirige cada link de
 etiqueta (ADR-0035); respaldos a almacenamiento externo; logs y seguimiento de errores;
 `manage.py check --deploy` en CI con una configuración de producción; `docs/deployment.md`.
-**Carga inicial, una sola vez:** producción empieza limpia. El catálogo de cada tienda entra con
-`import_catalog` desde las hojas del operador, y un comando de verificación compara lo importado
-contra la hoja (tiendas, categorías, productos, variantes y SKU) y reporta lo que no cuadra. Las
+**Carga inicial de prueba, una sola vez:** producción empieza limpia. Se crean las cinco tiendas y
+la dueña, y entra con `import_catalog` solo una muestra de unos pocos productos por tienda, para
+probar el camino completo (importación, foto y link de etiqueta); un comando de verificación
+compara lo importado contra la hoja (tiendas, categorías, productos, variantes y SKU) y reporta lo
+que no cuadra. El catálogo completo no se captura en hojas: entra con el alta de la 4c, producto por
+producto, en una sola pasada (alta, foto y etiqueta). Las
 fotos de prueba de la base local no se migran: las fotos se toman en producción. Las hojas de stock
 `sku,cantidad` no se importan aquí, sino en la fase 5.
 **Criterio de salida:** un miembro del staff entra a Quetzal en producción desde su celular,
-el catálogo importado cuadra con sus hojas, y una foto tomada ahí queda en el carrusel del producto.
+la muestra importada cuadra con su hoja, y una foto tomada ahí queda en el carrusel del producto.
 
 ### Fase 4c — Alta y edición de productos en Quetzal
 **Va justo después de la 6a.** Hoy los productos solo entran con `import_catalog`; esta fase deja
 darlos de alta y corregirlos desde el celular, en el negocio.
-**Objetivo:** que el staff dé de alta un producto con sus variantes y su foto desde el celular,
-sin pasar por una hoja.
+**Objetivo:** que el staff dé de alta un producto con sus variantes, su foto y sus etiquetas desde
+el celular, en una sola pasada y sin pasar por una hoja.
 **Entregables:** endpoints de staff con `catalog.manage` para crear y editar productos y variantes;
 página para celular en Quetzal: tienda, categoría, nombre, atributos y las opciones que define la
 categoría para armar las variantes, cada una con su SKU generado; al guardar, lleva directo al
-flujo de fotos de la 4b para cada variante. **Se puede editar:** nombre, descripción, atributos,
+flujo de fotos de la 4b para cada variante y después a imprimir sus etiquetas: el staff pone
+cuántas piezas tiene de cada variante y sale una etiqueta por pieza con el QR del link de etiqueta
+(ADR-0035), nombre, variante y precio, en etiqueta de 2×1" o de llavero de 63×22 mm, en la
+impresora de etiquetas de producto (térmica de 203 dpi o más que habla TSPL, como la Zendio).
+También se reimprimen etiquetas desde la página del producto. **Visible en línea:** un producto
+nuevo empieza oculto en la tienda en línea, aunque ya está activo para vender en el local; el staff
+lo publica cuando quiere, uno o varios a la vez, y no se puede publicar sin foto principal. La API
+pública solo muestra los productos publicados. **Se puede editar:** nombre, descripción, atributos,
 precio de cada variante, agregar variantes, y desactivar una variante o un producto. **No se puede
 editar:** el SKU (va impreso en las etiquetas y nunca cambia una vez creado), la tienda del
 producto ni su categoría (un producto en la categoría equivocada se desactiva y se da de alta otra
 vez). Las variantes nunca se borran: se desactivan.
 **Criterio de salida:** desde el celular, un miembro del staff da de alta un producto de dos
-variantes, le toma foto a cada una, corrige su precio, y el producto sale en la API pública con
-sus dos SKU.
+variantes, le toma foto a cada una, imprime una etiqueta que el escáner lee, corrige su precio, y
+al publicarlo el producto sale en la API pública con sus dos SKU.
 
 ### Fase 4d — Video del catálogo
 **Va en paralelo después de la 4c**, en su propio carril. El video sale con el storefront: la fase 7
@@ -310,10 +320,9 @@ variante devuelve 409, y la hoja de stock de una tienda queda importada como su 
 - Conteo de stock: se escanea con el escáner USB o con la cámara del celular en el navegador y
   se registra el conteo como un movimiento de ajuste con su motivo.
 - Consulta de precio y stock: se escanea un SKU y Quetzal muestra su precio y su stock.
-- Etiquetas de producto desde Quetzal, en la impresora de etiquetas (Zendio Z-474, 203 dpi):
-  el staff elige productos y cantidades, o sube una hoja `sku,cantidad`, y sale una etiqueta por
-  pieza con el QR del link de etiqueta, nombre, variante y precio, en etiqueta de 2×1" y de llavero
-  de 63×22 mm. Reemplaza el script que se usa hoy para el inventario inicial.
+- Etiquetas en lote: el staff sube una hoja `sku,cantidad` y sale una etiqueta por pieza, con
+  el mismo formato que las de la 4c (la impresión por producto ya llega en la 4c). Reemplaza el
+  script que se usa hoy para el inventario inicial.
 - Al final de la fase, un endpoint de ventas del día por canal para los tableros.
 **Criterio de salida:** una venta en el local descuenta stock, queda como pedido con canal local e
 imprime su ticket, y una etiqueta impresa desde Quetzal se escanea y encuentra su variante.
@@ -337,7 +346,7 @@ contrato de pedidos y checkout. El despliegue que antes era parte de esta fase e
 **Entregables:** módulo `payments` con clean architecture: puerto `PaymentGateway` con Mercado Pago
 (tarjeta y OXXO) y webhook idempotente; Celery con email de confirmación. El dominio usa nuestros
 términos; un pago guarda el id de Mercado Pago solo como referencia externa, con el nombre del
-proveedor (ADR-0034). Qué proveedor de pagos usa una tienda es un ajuste por tienda: hoy las cuatro
+proveedor (ADR-0034). Qué proveedor de pagos usa una tienda es un ajuste por tienda: hoy todas las
 tiendas usan la misma cuenta de Mercado Pago, guardada como credencial de cada tienda (ADR-0020).
 **Criterio de salida:** un pago de prueba en staging marca el pedido como pagado y envía el email.
 **Trámites que arrancan aquí:** revisión de la app de Meta (Instagram) y verificación de
@@ -353,15 +362,16 @@ para `home`); peso y medidas de paquete obligatorios para cotizar. El dominio us
 adaptador los traduce, y un envío guarda el id del proveedor solo como referencia externa, con el
 nombre del proveedor (ADR-0034). Qué proveedor de envíos usa una tienda es un ajuste por tienda, así
 que reemplazar a Envíosperros es agregar un adaptador detrás de `ShippingProvider`, sin cambiar
-pedidos ni checkout. Hoy las cuatro tiendas usan la misma cuenta de Envíosperros, guardada como
-credencial de cada tienda (ADR-0020). La guía de 4×6" se imprime desde Quetzal en la misma
-impresora de etiquetas de la 5c, con el rollo de 4×6".
+pedidos ni checkout. Hoy todas las tiendas usan la misma cuenta de Envíosperros, guardada como
+credencial de cada tienda (ADR-0020). La guía de 4×6" se imprime desde Quetzal en la Zendio
+Z-474, que se queda siempre con el rollo de 4×6" para los envíos; las etiquetas de producto van en
+su propia impresora (4c).
 **Criterio de salida:** un pedido en staging se cotiza, se genera y descarga su guía, y el precio
 mostrado incluye el recargo.
 
-### Fase 7 — Storefront y las cuatro tiendas
-**Objetivo:** vender en tu propio dominio con las cuatro tiendas: `home`, `kawaii`, `llaveros` y
-`anime`.
+### Fase 7 — Storefront y las cinco tiendas
+**Objetivo:** vender en tu propio dominio con las cinco tiendas: `home`, `kawaii`, `llaveros`,
+`anime` y `pamika`.
 **Va en su propio carril desde la 4c.** Todo lo que solo lee el catálogo (catálogo, producto,
 búsqueda, colecciones y el tema de cada tienda) empieza ya, con la API pública del catálogo y el
 `packages/api-client` que existen desde la 4b. El carrito, el checkout y la confirmación llevan
@@ -377,23 +387,23 @@ despliegue en Vercel (plan Pro) con previews. Usa el `packages/api-client` y la 
 `https://q.berlekgroup.com/<tienda>/<SKU>` (ADR-0035), que la plataforma redirige a la página del
 producto. La URL pública de la página la decide esta fase y puede cambiar después, porque las
 etiquetas no la codifican: solo cambia la redirección. No hay etiqueta de anaquel.
-**Cada tienda abre cuando está lista:** el storefront se construye para las cuatro, y cada tienda
+**Cada tienda abre cuando está lista:** el storefront se construye para las cinco, y cada tienda
 abre al público en cuanto tiene su catálogo cargado, sus fotos y las funciones de la fase 5 que
 necesitan sus productos; las demás no la esperan. Solo `home` tiene imágenes del proveedor
-(ADR-0033): `kawaii`, `llaveros` y `anime` necesitan fotos propias de cada variante. `kawaii`
-necesita "abrir caja" para los squishies; `llaveros` necesita los paquetes surtidos para las
+(ADR-0033): `kawaii`, `llaveros`, `anime` y `pamika` necesitan fotos propias de cada variante.
+`pamika` necesita "abrir caja" para los squishies; `llaveros` necesita los paquetes surtidos para las
 docenas.
-**Líneas de producto:** las tiendas se dividen por público en cuatro: `anime` (mercancía de
+**Líneas de producto:** las tiendas se dividen por público en cinco: `anime` (mercancía de
 anime: gorras, playeras y otros productos de anime), `kawaii` (papelería kawaii: portatarjetas
-de BTS, lomo cards, libretas, stickers y plumas; squishies, mercancía de K-pop, snacks y
-frazadas), `llaveros` (llaveros de todo tipo: kawaii, anime, superhéroes y animales; menudeo y
+de BTS, lomo cards, libretas, stickers y plumas; mercancía de K-pop, snacks y frazadas),
+`pamika` (juguetes, slimes y squishies), `llaveros` (llaveros de todo tipo: kawaii, anime, superhéroes y animales; menudeo y
 mayoreo para revendedores) y `home` (frazadas). Los llaveros van a `llaveros`, no a `kawaii`. Las
 bolsas y mochilas van a `anime` o `kawaii` según su diseño. Una línea solo se vuelve tienda nueva
 cuando tiene otro comprador. Las tiendas son datos (`create_store`) y las categorías también
 (ADR-0024).
 **Una frazada en dos tiendas:** el mismo diseño de frazada se vende en `home` y en `kawaii` como
 dos productos con stock separado; se compra stock para cada tienda.
-**Datos del catálogo:** las categorías de `kawaii`, `llaveros` y `anime` las crea como datos un
+**Datos del catálogo:** las categorías de `kawaii`, `llaveros`, `anime` y `pamika` las crea como datos un
 script fuera del repositorio. Color, tamaño de papel, piezas, presentación (caja cerrada o pieza
 suelta) y talla de ropa son opciones, así que cada combinación es una variante con su propio SKU y
 su propio stock; todo lo demás es un atributo. Los diseños usan sus proveedores reales (Beka,
@@ -410,7 +420,11 @@ SKU, stock y foto) y una opción "Color" opcional solo cuando un personaje viene
 colores (por ejemplo, Spider-Man azul y rojo). Nunca se usa "Color" para decir el personaje:
 rompe los filtros del storefront, los feeds de catálogo y el texto que escriben los agentes.
 Tamaño y material son atributos de la categoría, iguales para todas las variantes.
-**Criterio de salida:** cada una de las cuatro tiendas está abierta en su dominio y alguien compró
+**Lanzamientos (después de abrir):** los productos nuevos se dan de alta ocultos y se liberan
+juntos como un lanzamiento con fecha y hora, por ejemplo al empezar un live: a esa hora se publican
+todos, aparecen en una sección de lo nuevo de su tienda y, con los agentes de la fase 9, se anuncian
+en Instagram. Mientras no exista, el staff publica varios a la vez desde la 4c.
+**Criterio de salida:** cada una de las cinco tiendas está abierta en su dominio y alguien compró
 en ella.
 
 ### Fase 8 — Canales
@@ -459,6 +473,11 @@ aparece en Instagram.
   traspasa a humano; un turno a la vez por conversación con agrupación de mensajes en ráfaga.
 - Bandeja de conversaciones en traspaso (admin y aviso en Teams).
 - `Order.conversation_id` y métricas de costo por conversación y tasa de traspaso.
+- Clienta conocida y clienta nueva: el agente reconoce a quien ya compró por su número de WhatsApp
+  y trabaja con lo que la tienda ya sabe de ella (direcciones de envío, pedidos anteriores, notas del
+  staff), sin volver a pedírselo; a una clienta nueva la recibe, le pide solo lo que hace falta y la
+  da de alta. Lo que el agente recuerda vive en `Customer` y sus pedidos, no en la conversación, y
+  se rige por sus consentimientos.
 **Criterio de salida:** un cliente pregunta por WhatsApp, recibe información correcta, paga con el
 link y el pedido aparece como venta de esa conversación.
 

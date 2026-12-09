@@ -471,7 +471,7 @@ to a per-store target built from a template, so the printed label never changes
 Production starts empty. The operator sheet is the source of truth.
 
 1. `createsuperuser` for the platform operator (plus-addressed email).
-2. `create_store` for `anime`, `kawaii`, `llaveros` and `home` **without**
+2. `create_store` for `anime`, `kawaii`, `llaveros`, `pamika` and `home` **without**
    `--owner`; the command accepts no owner.
 3. `create_staff_user --role owner` for the business owner on each store; it
    creates the user and the membership. Then
@@ -482,7 +482,9 @@ Production starts empty. The operator sheet is the source of truth.
    suppliers, including the "Por definir" placeholder). It is idempotent, never
    deletes and never changes a used `sku_code`; `--dry-run` shows the diff first.
    The file format is `catalog.definition-file` in `docs/contracts/catalog.md`.
-5. `import_catalog --store <slug> --csv <rows>` for each store.
+5. `import_catalog --store <slug> --csv <rows>` for each store, with only a
+   sample of a few products: the full catalog enters through the Phase 4c
+   product entry, in one pass with its photos and labels.
 6. `verify_catalog_import --manifest <catalog-manifest.json>` reads the manifest
    that points at each store's definition and rows and reports every mismatch in
    stores, categories, suppliers, designs, products, variants and SKUs (prices
@@ -498,8 +500,8 @@ Production starts empty. The operator sheet is the source of truth.
   Django admin and operations. The operator and the business owner are the same
   person, with two distinct emails (plus-addressing, e.g.
   `name+admin@gmail.com` for the superuser).
-- The **business owner** is a normal User with the `owner` role on all four
-  stores and `is_staff = False`. The owner uses Quetzal, not the Django admin.
+- The **business owner** is a normal User with the `owner` role on every
+  store and `is_staff = False`. The owner uses Quetzal, not the Django admin.
 - `create_staff_user --email <e> --store <slug> --role <role>` creates a user
   with an unusable password if absent and grants or keeps the membership. It
   never resets a password and never escalates a role silently.
@@ -512,7 +514,7 @@ Production starts empty. The operator sheet is the source of truth.
 ## Phase 6a exit checklist
 
 - [ ] A staff member signs in to Quetzal in production from a phone.
-- [ ] The imported catalog matches its sheets (`verify_catalog_import` clean).
+- [ ] The imported sample matches its sheet (`verify_catalog_import` clean).
 - [ ] A photo taken in production joins the product's carousel.
 - [ ] `LABEL_WHATSAPP_NUMBER` is set in production.
 - [ ] `LABEL_HOST` is set and covered by `ALLOWED_HOSTS`; only that host serves
