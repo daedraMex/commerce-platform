@@ -60,8 +60,8 @@ Run /wayfinder over the whole platform. The scope, in delivery order (see ROADMA
 7. Themed storefront, first live with the home store.
 8. More stores and channels: TikTok Shop sync, catalog feeds, conversion events.
 9. Agent platform and Instagram publishing agent.
-10. WhatsApp sales agent with human handoff.
-11. Customer follow-up agent.
+10. WhatsApp sales agent with human handoff and a conversation board.
+11. Customer follow-up agent and WhatsApp campaigns.
 12. Bundle suggestions.
 13. Observability and hardening.
 14. Mobile app with QR scanning and favorites.
@@ -757,6 +757,10 @@ Goal: scheduled, validated and approved social media posts.
   (nobody approves a post they proposed), and what happens in a store with a
   single owner?
 - Publishers for Meta Graph API and TikTok Content Posting API behind ports.
+- @social designs: per-store templates (brand kit: colors, logo, mascot, typography) in
+  fixed formats (1080x1080, 1080x1350, 1080x1920, 1200x630). They use the product's
+  approved photo without altering the product (ADR-0033); staff edit the text before
+  approving and download the PNG. No free-form Canva-style editor.
 - evals/: dataset, graders (code and model based) and a runner; a GitHub Actions job runs
   it when prompts change and fails below the threshold.
 ```
@@ -765,47 +769,52 @@ Goal: scheduled, validated and approved social media posts.
 
 ---
 
-## Phase 10 — Observability and hardening
+## Phase 10 — WhatsApp sales
 
 ```
 Phase 10 of commerce-platform. Read AGENTS.md and GLOSSARY.md.
 
-Goal: see what the system does and make it harder to break.
-- OpenTelemetry for Django, Celery and the LLM clients, exported to a collector with
-  Prometheus and Grafana. Dashboards: requests, errors, latency, orders per store,
-  LLM tokens and cost per agent and prompt version.
-- Throttling on public and auth endpoints.
-- Security review: settings for production, CORS, headers, secrets handling, dependency
-  audit, admin access restricted.
-- Restore test: restore a database backup into staging and verify it works.
+Goal: answer and close sales over WhatsApp without losing customers to waiting.
+- apps/conversations: Customer, consents, Conversation, Message and handoff to a human.
+- WhatsApp adapter: signed webhook, message sending, approved templates.
+- @ventas agent: searches products, checks stock, builds the cart, creates the payment link
+  and hands off to a human; one turn at a time per conversation, grouping messages that
+  arrive in a burst.
+- Order.conversation_id, and metrics for cost per conversation and handoff rate.
+- Known and new customers: the agent recognizes a customer who already bought by her
+  WhatsApp number and works with what the store already knows about her (shipping
+  addresses, past orders, staff notes) without asking again; a new customer is welcomed,
+  asked only for what is needed and registered. What the agent remembers lives in Customer
+  and her orders, not in the conversation, and follows her consents.
+- Conversation board in Quetzal, per store, with the columns Nuevo → Cotizado → Apartado →
+  Pagado → Entregado. Cards move on their own from system events: first message or QR
+  scan, quote or payment link sent, deposit, payment confirmed by the provider, and
+  delivery. Each card shows name, interest, amount, source channel, tags (reventa,
+  mayoreo, regalo, VIP) and history. Board and table views, with a count and total per
+  column. It replaces the handoff inbox as the main view; the Teams notice stays.
+- Rich messages instead of paragraphs: a product card with its approved photo, and a quote
+  with a breakdown (products, shipping, total) and the payment link.
 ```
 
-**Done when:** the dashboards show real traffic and a backup has been restored successfully.
+**Done when:** a customer asks over WhatsApp, gets correct information, pays with the link and the order shows up as a sale of that conversation.
 
 ---
 
-## Phase 11 — Mobile app
+## Phase 11 — Customer follow-up
 
 ```
 Phase 11 of commerce-platform. Read AGENTS.md and GLOSSARY.md.
 
-Goal: a customer app for every store.
-- mobile/: Kotlin Multiplatform with Compose Multiplatform and Material 3, one
-  codebase for Android and iOS (ADR-0029). Each store's color scheme is generated
-  from its accent_color as the seed color. A Kotlin client is generated from
-  packages/api-client/openapi.json; the TypeScript packages/api-client is not used.
-- QR scanning: product labels carry the label link in its normal or short form
-  (https://q.berlekgroup.com/<store>/<SKU> or https://q.berlekgroup.com/c/<code>,
-  ADR-0035). Universal links (iOS) and app links (Android) on that host open the product
-  in the app when installed and on the web otherwise. Prices are always fetched live.
-- Favorites: Favorite model (user, product, unique) in the backend, endpoints to add,
-  remove and list; visible on web and mobile.
-- Login with JWT, tokens in secure storage.
-- A Gradle build for mobile/ in CI; Google Play and App Store releases on a version
-  tag.
+Goal: recover sales left halfway, without bothering anyone.
+- Rules in code: no reply, abandoned cart, after-sale.
+- @seguimiento agent that drafts on top of templates.
+- Frequency limit per customer; immediate opt-out on "don't write to me".
+- Handoff to @ventas when the customer replies with purchase intent.
+- WhatsApp campaigns with templates approved by Meta, sent only to customers with
+  marketing consent; metrics per campaign: sent, bought and sales.
 ```
 
-**Done when:** scanning a product label opens it in the app with its current price.
+**Done when:** an abandoned cart gets a template follow-up and, if the customer replies, the conversation moves to sales.
 
 ---
 
@@ -836,3 +845,47 @@ Goal: raise the average ticket by recommending combinations that already sell to
 
 **Done when:** the weekly suggestion proposes a bundle, you approve it and it can be sold through the Phase 5 flow.
 **Requirement:** at least a few months of sales history.
+
+---
+
+## Phase 13 — Observability and hardening
+
+```
+Phase 13 of commerce-platform. Read AGENTS.md and GLOSSARY.md.
+
+Goal: see what the system does and make it harder to break.
+- OpenTelemetry for Django, Celery and the LLM clients, exported to a collector with
+  Prometheus and Grafana. Dashboards: requests, errors, latency, orders per store,
+  LLM tokens and cost per agent and prompt version.
+- Throttling on public and auth endpoints.
+- Security review: settings for production, CORS, headers, secrets handling, dependency
+  audit, admin access restricted.
+- Restore test: restore a database backup into staging and verify it works.
+```
+
+**Done when:** the dashboards show real traffic and a backup has been restored successfully.
+
+---
+
+## Phase 14 — Mobile app
+
+```
+Phase 14 of commerce-platform. Read AGENTS.md and GLOSSARY.md.
+
+Goal: a customer app for every store.
+- mobile/: Kotlin Multiplatform with Compose Multiplatform and Material 3, one
+  codebase for Android and iOS (ADR-0029). Each store's color scheme is generated
+  from its accent_color as the seed color. A Kotlin client is generated from
+  packages/api-client/openapi.json; the TypeScript packages/api-client is not used.
+- QR scanning: product labels carry the label link in its normal or short form
+  (https://q.berlekgroup.com/<store>/<SKU> or https://q.berlekgroup.com/c/<code>,
+  ADR-0035). Universal links (iOS) and app links (Android) on that host open the product
+  in the app when installed and on the web otherwise. Prices are always fetched live.
+- Favorites: Favorite model (user, product, unique) in the backend, endpoints to add,
+  remove and list; visible on web and mobile.
+- Login with JWT, tokens in secure storage.
+- A Gradle build for mobile/ in CI; Google Play and App Store releases on a version
+  tag.
+```
+
+**Done when:** scanning a product label opens it in the app with its current price.
