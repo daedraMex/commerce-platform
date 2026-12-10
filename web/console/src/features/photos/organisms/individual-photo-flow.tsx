@@ -118,7 +118,7 @@ export function IndividualPhotoFlow({
   const t = useTranslations("Photos");
   const queryClient = useQueryClient();
 
-  const productQuery = useApiV1StaffProductsRetrieve(productId, {
+  const productQuery = useApiV1StaffProductsRetrieve(productId, undefined, {
     query: { queryKey: photoProductQueryKey(store, productId) },
   });
   const categories = useApiV1CatalogCategoriesList({

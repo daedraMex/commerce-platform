@@ -61,6 +61,7 @@ test("menu follows permissions instead of role names", async ({
 
   await expect(menu.getByRole("link", { name: "Inicio" })).toBeVisible();
   await expect(menu.getByRole("link", { name: "Inventario" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Productos" })).toHaveCount(0);
   await expect(menu.getByRole("link", { name: "Fotos" })).toHaveCount(0);
   await expect(menu.getByRole("link", { name: "Pedidos" })).toHaveCount(0);
 

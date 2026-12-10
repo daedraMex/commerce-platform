@@ -943,6 +943,9 @@
           "id": {
             "type": "integer"
           },
+          "is_active": {
+            "type": "boolean"
+          },
           "main_image": {
             "allOf": [
               {
@@ -965,10 +968,77 @@
         "required": [
           "category",
           "id",
+          "is_active",
           "main_image",
           "name",
           "needs_main_image",
           "slug"
+        ],
+        "type": "object"
+      },
+      "StaffProductDetail": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/CategorySummary"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "main_image": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductImage"
+              }
+            ],
+            "readOnly": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "needs_main_image": {
+            "readOnly": true,
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/StaffVariant"
+            },
+            "readOnly": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "category",
+          "id",
+          "is_active",
+          "main_image",
+          "name",
+          "needs_main_image",
+          "slug",
+          "variants"
+        ],
+        "type": "object"
+      },
+      "StaffVariant": {
+        "properties": {
+          "price": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "price",
+          "sku"
         ],
         "type": "object"
       },
@@ -4653,6 +4723,14 @@
             }
           },
           {
+            "description": "With true, also return inactive products. It is omitted by the photo workflow, which only works on active products.",
+            "in": "query",
+            "name": "include_inactive",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "With true, only products without an active main image; with false, only products with one.",
             "in": "query",
             "name": "needs_main_image",
@@ -4705,6 +4783,7 @@
                             "slug": "frazada"
                           },
                           "id": 12,
+                          "is_active": true,
                           "main_image": {
                             "alt_text": "Blue flannel blanket with a moon pattern",
                             "height": 800,
@@ -4729,7 +4808,7 @@
                 }
               }
             },
-            "description": "A page of the store's active products with their active main image, for the photo workflow."
+            "description": "A page of the store's products with their active main image. Only active products are returned unless include_inactive is true."
           },
           "400": {
             "content": {
@@ -4859,6 +4938,14 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "description": "With true, also return inactive products. It is omitted by the photo workflow, which only works on active products.",
+            "in": "query",
+            "name": "include_inactive",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -4866,14 +4953,15 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "StaffProductPage": {
-                    "summary": "Staff product page",
+                  "StaffProductDetail": {
+                    "summary": "Staff product detail",
                     "value": {
                       "category": {
                         "name": "Frazada",
                         "slug": "frazada"
                       },
                       "id": 12,
+                      "is_active": true,
                       "main_image": {
                         "alt_text": "Blue flannel blanket with a moon pattern",
                         "height": 800,
@@ -4887,16 +4975,26 @@
                       },
                       "name": "Frazada Térmica",
                       "needs_main_image": false,
-                      "slug": "frazada-termica"
+                      "slug": "frazada-termica",
+                      "variants": [
+                        {
+                          "price": "399.00",
+                          "sku": "FRZ-00001-IND"
+                        },
+                        {
+                          "price": "499.00",
+                          "sku": "FRZ-00001-MAT"
+                        }
+                      ]
                     }
                   }
                 },
                 "schema": {
-                  "$ref": "#/components/schemas/StaffProduct"
+                  "$ref": "#/components/schemas/StaffProductDetail"
                 }
               }
             },
-            "description": "One of the store's active products with its active main image, for the photo workflow."
+            "description": "One of the store's products with its active main image and its active variants. An inactive product needs include_inactive=true."
           },
           "400": {
             "content": {
@@ -5002,7 +5100,7 @@
                     "summary": "not_found",
                     "value": {
                       "code": "not_found",
-                      "detail": "No active product matches this id in this store.",
+                      "detail": "No product matches this id in this store.",
                       "status": 404,
                       "title": "Not Found",
                       "type": "about:blank"
@@ -5014,7 +5112,7 @@
                 }
               }
             },
-            "description": "No active product matches this id in this store."
+            "description": "No product matches this id in this store."
           }
         },
         "security": [

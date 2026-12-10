@@ -9,6 +9,7 @@
   "Navigation": {
     "label": "Menú",
     "home": "Inicio",
+    "products": "Productos",
     "photos": "Fotos",
     "inventory": "Inventario",
     "orders": "Pedidos",
@@ -26,6 +27,30 @@
   },
   "Sections": {
     "comingSoon": "Esta sección estará disponible pronto."
+  },
+  "Products": {
+    "heading": "Productos",
+    "subtitle": "Consulta los productos de la tienda y sus variantes activas.",
+    "loading": "Cargando productos…",
+    "error": "No pudimos cargar los productos.",
+    "retry": "Reintentar",
+    "empty": "No hay productos en esta tienda.",
+    "count": "{count, plural, =0 {Ningún producto} one {# producto} other {# productos}}",
+    "resultsLabel": "Productos",
+    "active": "Activo",
+    "inactive": "Inactivo",
+    "noImage": "Sin foto",
+    "paginationLabel": "Páginas de productos",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "page": "Página {page}",
+    "backToProducts": "Volver a Productos",
+    "detailLoading": "Cargando producto…",
+    "detailError": "No pudimos cargar el producto.",
+    "variantsLabel": "Variantes activas",
+    "variantsEmpty": "Este producto no tiene variantes activas.",
+    "skuLabel": "SKU",
+    "priceLabel": "Precio"
   },
   "Photos": {
     "heading": "Fotos",

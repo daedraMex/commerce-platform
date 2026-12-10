@@ -27,6 +27,7 @@ from apps.catalog.serializers import (
     CollectionSummarySerializer,
     ProductDetailSerializer,
     ProductSerializer,
+    StaffProductDetailSerializer,
     StaffProductSerializer,
     VariantLookupSerializer,
 )
@@ -457,6 +458,17 @@ NEEDS_MAIN_IMAGE_PARAMETER = OpenApiParameter(
     ),
 )
 
+INCLUDE_INACTIVE_PARAMETER = OpenApiParameter(
+    "include_inactive",
+    location=OpenApiParameter.QUERY,
+    required=False,
+    type=bool,
+    description=(
+        "With true, also return inactive products. It is omitted by the photo workflow, "
+        "which only works on active products."
+    ),
+)
+
 STAFF_PRODUCT_PAGE_EXAMPLE = OpenApiExample(
     "Staff product page",
     value={
@@ -464,8 +476,21 @@ STAFF_PRODUCT_PAGE_EXAMPLE = OpenApiExample(
         "name": "Frazada Térmica",
         "slug": "frazada-termica",
         "category": {"name": "Frazada", "slug": "frazada"},
+        "is_active": True,
         "needs_main_image": False,
         "main_image": PRODUCT_IMAGE_EXAMPLE,
+    },
+    response_only=True,
+)
+
+STAFF_PRODUCT_DETAIL_EXAMPLE = OpenApiExample(
+    "Staff product detail",
+    value={
+        **STAFF_PRODUCT_PAGE_EXAMPLE.value,
+        "variants": [
+            {"sku": "FRZ-00001-IND", "price": "399.00"},
+            {"sku": "FRZ-00001-MAT", "price": "499.00"},
+        ],
     },
     response_only=True,
 )
@@ -482,18 +507,33 @@ def has_active_main_image():
     )
 
 
-def staff_products(store_id):
-    """The store's active products with the active main image the photo workflow needs."""
-    return (
-        Product.objects.filter(store_id=store_id, is_active=True)
-        .select_related("category")
-        .prefetch_related(
-            Prefetch(
-                "product_media",
-                queryset=main_product_images().filter(media__store_id=store_id),
-            )
+def staff_products(store_id, *, include_inactive=False):
+    """The store's products with the active main image the staff screens show.
+
+    The photo workflow works on active products only, so inactive products are
+    returned only when a caller asks for them.
+    """
+    queryset = Product.objects.filter(store_id=store_id)
+    if not include_inactive:
+        queryset = queryset.filter(is_active=True)
+    return queryset.select_related("category").prefetch_related(
+        Prefetch(
+            "product_media",
+            queryset=main_product_images().filter(media__store_id=store_id),
         )
     )
+
+
+def _include_inactive(request):
+    raw = request.query_params.get("include_inactive")
+    if raw is None:
+        return False
+    normalized = raw.lower()
+    if normalized == "true":
+        return True
+    if normalized == "false":
+        return False
+    raise ValidationError({"include_inactive": ["Use true or false."]})
 
 
 STAFF_PRODUCT_ERRORS = {
@@ -516,13 +556,14 @@ STAFF_PRODUCT_ERRORS = {
         CATEGORY_PARAMETER,
         SEARCH_PARAMETER,
         NEEDS_MAIN_IMAGE_PARAMETER,
+        INCLUDE_INACTIVE_PARAMETER,
     ],
     responses={
         200: OpenApiResponse(
             response=StaffProductSerializer(many=True),
             description=(
-                "A page of the store's active products with their active main image, for the "
-                "photo workflow."
+                "A page of the store's products with their active main image. Only active "
+                "products are returned unless include_inactive is true."
             ),
             examples=[STAFF_PRODUCT_PAGE_EXAMPLE],
         ),
@@ -536,7 +577,10 @@ class StaffProductListView(StoreScopedMixin, generics.ListAPIView):
 
     def get_queryset(self):
         store_id = self.request.store.id
-        queryset = staff_products(store_id)
+        queryset = staff_products(
+            store_id,
+            include_inactive=_include_inactive(self.request),
+        )
 
         category = self.request.query_params.get("category")
         if category:
@@ -560,33 +604,36 @@ class StaffProductListView(StoreScopedMixin, generics.ListAPIView):
 
 
 @extend_schema(
-    parameters=[STORE_HEADER_PARAMETER],
+    parameters=[STORE_HEADER_PARAMETER, INCLUDE_INACTIVE_PARAMETER],
     responses={
         200: OpenApiResponse(
-            response=StaffProductSerializer,
+            response=StaffProductDetailSerializer,
             description=(
-                "One of the store's active products with its active main image, for the photo "
-                "workflow."
+                "One of the store's products with its active main image and its active "
+                "variants. An inactive product needs include_inactive=true."
             ),
-            examples=[STAFF_PRODUCT_PAGE_EXAMPLE],
+            examples=[STAFF_PRODUCT_DETAIL_EXAMPLE],
         ),
         **STAFF_PRODUCT_ERRORS,
         **problem_response(
             404,
-            ("not_found", "No active product matches this id in this store."),
+            ("not_found", "No product matches this id in this store."),
         ),
     },
 )
 class StaffProductDetailView(StoreScopedMixin, generics.RetrieveAPIView):
     store_permission_classes = [CanManageCatalog]
-    serializer_class = StaffProductSerializer
+    serializer_class = StaffProductDetailSerializer
     queryset = Product.objects.none()
 
     def get_queryset(self):
-        return staff_products(self.request.store.id)
+        return staff_products(
+            self.request.store.id,
+            include_inactive=_include_inactive(self.request),
+        )
 
     def get_object(self):
         product = self.get_queryset().filter(pk=self.kwargs["pk"]).first()
         if product is None:
-            raise NotFound("No active product matches this id in this store.")
+            raise NotFound("No product matches this id in this store.")
         return product
