@@ -4,8 +4,9 @@ Pure Python: no Django, DRF or infrastructure imports belong here (ADR-0024).
 """
 
 import re
+import secrets
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from itertools import product
@@ -17,6 +18,11 @@ MIX_VALUE_CODE = "MIX"
 PIECE_PRESENTATION_CODE = "PZA"
 SLUG_MAX_LENGTH = 100
 SKU_MAX_LENGTH = 100
+
+# ADR-0035: A-Z without O, I, S, B and Z, plus 2-9. The QR writes the code uppercased.
+LABEL_CODE_ALPHABET = "ACDEFGHJKLMNPQRTUVWXY23456789"
+LABEL_CODE_LENGTH = 4
+KEYCHAIN_TAG_LABEL_FORMAT = "keychain_tag"
 
 _SLUG_SEPARATOR = re.compile(r"[^a-z0-9]+")
 
@@ -405,6 +411,32 @@ def build_sku(
 def normalize_sku(sku: str) -> str:
     """Trim a typed SKU and store it uppercase."""
     return (sku or "").strip().upper()
+
+
+def is_valid_label_code(value) -> bool:
+    """Whether ``value`` is a stored (uppercase) label code from ADR-0035's alphabet."""
+    return (
+        isinstance(value, str)
+        and len(value) == LABEL_CODE_LENGTH
+        and all(symbol in LABEL_CODE_ALPHABET for symbol in value)
+    )
+
+
+def generate_label_code(choose: Callable[[str], str] = secrets.choice) -> str:
+    """Return a new four-symbol label code; the caller enforces global uniqueness."""
+    return "".join(choose(LABEL_CODE_ALPHABET) for _ in range(LABEL_CODE_LENGTH))
+
+
+def is_piece_variant(
+    option_values: Mapping[str, str], option_schema: Sequence[Mapping[str, object]]
+) -> bool:
+    """A variant is a piece unless its presentation option says it is a pack (ADR-0039)."""
+    for option in option_schema:
+        if option["code"].strip().lower() != PRESENTATION_OPTION_CODE:
+            continue
+        value = (option_values or {}).get(option["code"])
+        return str(value).strip().upper() == PIECE_PRESENTATION_CODE
+    return True
 
 
 def _decimal(value, name):

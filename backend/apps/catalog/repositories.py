@@ -45,12 +45,16 @@ def _product_record(row):
 
 
 def _variant_record(row):
+    category = row.product.category
     return VariantRecord(
         id=row.pk,
         store_id=row.store_id,
         product_id=row.product_id,
         sku=row.sku,
         option_values=row.option_values,
+        label_code=row.label_code,
+        category_label_format=category.label_format,
+        option_schema=tuple(category.option_schema or ()),
     )
 
 
@@ -135,8 +139,35 @@ class DjangoCatalogRepository:
         return _product_record(row) if row is not None else None
 
     def get_variant(self, store_id: int, variant_id: int) -> VariantRecord | None:
-        row = ProductVariant.objects.filter(pk=variant_id, store_id=store_id).first()
+        row = (
+            ProductVariant.objects.filter(pk=variant_id, store_id=store_id)
+            .select_related("product__category")
+            .first()
+        )
         return _variant_record(row) if row is not None else None
+
+    def lock_variant(self, store_id: int, variant_id: int) -> VariantRecord | None:
+        row = (
+            ProductVariant.objects.select_for_update()
+            .filter(pk=variant_id, store_id=store_id)
+            .select_related("product__category")
+            .first()
+        )
+        return _variant_record(row) if row is not None else None
+
+    def label_code_exists(self, code: str) -> bool:
+        return ProductVariant.objects.filter(label_code__iexact=code).exists()
+
+    def save_label_code(self, variant_id: int, code: str) -> bool:
+        try:
+            # The savepoint keeps the outer transaction usable after a collision.
+            with transaction.atomic():
+                updated = ProductVariant.objects.filter(pk=variant_id, label_code="").update(
+                    label_code=code
+                )
+        except IntegrityError:
+            return False
+        return updated == 1
 
     def get_product_image(self, image_id: int) -> ProductImageRecord | None:
         row = ProductMedia.objects.filter(pk=image_id).select_related("product").first()

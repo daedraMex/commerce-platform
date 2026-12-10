@@ -1,3 +1,5 @@
+import re
+
 from apps.shared.domain.store import RESERVED_ROOT_SEGMENTS
 
 LABEL_ROUTE_NAMES = {"label-redirect", "label-not-found"}
@@ -10,7 +12,13 @@ def first_path_segment(pattern):
     if text is None:
         text = route.regex.pattern
     text = text.removeprefix("^")
-    return text.split("/", 1)[0]
+    segment = text.split("/", 1)[0]
+    # A route may spell a reserved name case-insensitively, e.g. [cC] for the short label
+    # prefix that a QR uppercases; read that as the reserved name it stands for.
+    letters = re.fullmatch(r"\[([A-Za-z])([A-Za-z])\]", segment)
+    if letters and letters.group(1).lower() == letters.group(2).lower():
+        return letters.group(1).lower()
+    return segment
 
 
 def test_every_root_route_starts_with_a_reserved_segment():

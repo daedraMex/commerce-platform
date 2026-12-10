@@ -9,8 +9,15 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Protocol
 
+from apps.catalog.rules import (
+    KEYCHAIN_TAG_LABEL_FORMAT,
+    generate_label_code,
+    is_piece_variant,
+)
 from apps.shared.domain.exceptions import DomainError
 from apps.shared.domain.store import StoreReference
+
+LABEL_CODE_ATTEMPTS = 10
 
 
 class CatalogServiceError(DomainError):
@@ -41,6 +48,12 @@ class VariantNotFound(CatalogServiceError):
     """No variant with that id belongs to the requested product."""
 
     code = "catalog_variant_not_found"
+
+
+class LabelCodeNotAllowed(CatalogServiceError):
+    """Only a piece variant of a keychain-tag category has a label code."""
+
+    code = "catalog_label_code_not_allowed"
 
 
 class InvalidImageOrder(CatalogServiceError):
@@ -104,6 +117,9 @@ class VariantRecord:
     product_id: int
     sku: str
     option_values: dict
+    label_code: str | None = None
+    category_label_format: str = ""
+    option_schema: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,6 +174,18 @@ class CatalogRepository(Protocol):
 
     def get_variant(self, store_id: int, variant_id: int) -> VariantRecord | None:
         """Return the variant of that store, if any."""
+        ...
+
+    def lock_variant(self, store_id: int, variant_id: int) -> VariantRecord | None:
+        """Lock the store's variant row until the transaction ends, if it exists."""
+        ...
+
+    def label_code_exists(self, code: str) -> bool:
+        """Return whether any store already uses that label code, ignoring case."""
+        ...
+
+    def save_label_code(self, variant_id: int, code: str) -> bool:
+        """Set a variant's code if it still has none; False on a uniqueness collision."""
         ...
 
     def get_product_image(self, image_id: int) -> ProductImageRecord | None:
@@ -230,6 +258,32 @@ class CatalogService:
     def get_variant(self, store: StoreReference, variant_id: int) -> VariantRecord | None:
         """Return a variant of the store, or None when another store owns it."""
         return self._repository.get_variant(store.id, variant_id)
+
+    def ensure_label_code(self, store: StoreReference, *, variant_id: int) -> str:
+        """Return the variant's label code, generating it once for a keychain piece.
+
+        The row lock makes concurrent requests for the same variant return one code;
+        the unique constraint and the retry loop keep the code unique across stores.
+        """
+        with self._transaction():
+            variant = self._repository.lock_variant(store.id, variant_id)
+            if variant is None:
+                raise StoreMismatch("The variant does not belong to this store.")
+            if variant.label_code:
+                return variant.label_code
+            if variant.category_label_format != KEYCHAIN_TAG_LABEL_FORMAT or not is_piece_variant(
+                variant.option_values, variant.option_schema
+            ):
+                raise LabelCodeNotAllowed(
+                    "Only a piece variant of a keychain tag category has a label code."
+                )
+            for _ in range(LABEL_CODE_ATTEMPTS):
+                code = generate_label_code()
+                if self._repository.label_code_exists(code):
+                    continue
+                if self._repository.save_label_code(variant.id, code):
+                    return code
+            raise CatalogServiceError("Could not allocate a unique label code.")
 
     def get_media(self, store: StoreReference, media_id: int) -> MediaRecord | None:
         """Return a media of the store, or None when another store owns it."""

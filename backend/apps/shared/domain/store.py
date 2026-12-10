@@ -12,7 +12,7 @@ _STORE_SLUG_REGEX = re.compile(STORE_SLUG_PATTERN)
 
 # Root paths that belong to the platform, not to a label link: a store slug may never
 # take one, or its printed labels would never reach the label redirect (ADR-0035).
-RESERVED_ROOT_SEGMENTS = frozenset({"admin", "api", "media", "static"})
+RESERVED_ROOT_SEGMENTS = frozenset({"admin", "api", "c", "media", "static"})
 
 
 def is_reserved_root_segment(value: str) -> bool:
