@@ -1,10 +1,20 @@
+from decimal import Decimal
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.accounts.services import grant_membership
-from apps.catalog.models import Category, Design, Media, Product, ProductMedia, Supplier
+from apps.catalog.models import (
+    Category,
+    Design,
+    Media,
+    Product,
+    ProductMedia,
+    ProductVariant,
+    Supplier,
+)
 from apps.shared.domain.exceptions import PermissionDeniedError
 from apps.stores.models import Store
 from tests.api.helpers import assert_problem_details
@@ -20,11 +30,23 @@ SIZE_OPTION = [
         "label": "Size",
         "values": [
             {
+                "code": "IND",
+                "label": "Individual",
+                "width_cm": 110,
+                "height_cm": 160,
+            },
+            {
                 "code": "MAT",
                 "label": "Matrimonial",
                 "width_cm": 210,
                 "height_cm": 160,
-            }
+            },
+            {
+                "code": "KING",
+                "label": "King",
+                "width_cm": 220,
+                "height_cm": 180,
+            },
         ],
     }
 ]
@@ -106,6 +128,16 @@ def make_product(store, *, category=None, name="Frazada Térmica", slug=None, is
     )
 
 
+def make_variant(product, *, option_values=None, price="499.00", is_active=True):
+    return ProductVariant.objects.create(
+        product=product,
+        option_values={"size": "MAT"} if option_values is None else option_values,
+        price=Decimal(price),
+        cost=Decimal("200.00"),
+        is_active=is_active,
+    )
+
+
 def make_media(store, *, key, content_hash, alt_text="A blanket", width=800, height=600):
     return Media.objects.create(
         store=store,
@@ -138,6 +170,15 @@ def test_staff_products_are_store_scoped_and_list_only_active_products(client, h
 
     assert response.status_code == 200
     assert [item["slug"] for item in response.json()["results"]] == [home_product.slug]
+
+    response = get_products(client, user, "home", include_inactive="true")
+
+    assert response.status_code == 200
+    assert [item["slug"] for item in response.json()["results"]] == [
+        "home-product",
+        "retired-product",
+    ]
+    assert "anime-product" not in response.content.decode()
 
 
 def test_staff_products_require_catalog_manage(client, home, user):
@@ -279,6 +320,7 @@ def test_staff_products_return_the_active_main_image_and_its_renditions(
             "name": "Frazada Térmica",
             "slug": "frazada-termica",
             "category": {"name": product.category.name, "slug": product.category.slug},
+            "is_active": True,
             "needs_main_image": False,
             "main_image": {
                 "url": "https://media.example.com/stores/1/media/main.jpg",
@@ -297,6 +339,37 @@ def test_staff_products_return_the_active_main_image_and_its_renditions(
             },
         }
     ]
+
+
+def test_staff_products_include_inactive_products_only_when_asked(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    make_product(home, name="Active product", slug="active-product")
+    make_product(home, name="Retired product", slug="retired-product", is_active=False)
+
+    default = get_products(client, user, "home")
+    assert [item["slug"] for item in default.json()["results"]] == ["active-product"]
+
+    response = get_products(client, user, "home", include_inactive="true")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["slug"] for item in body["results"]] == [
+        "active-product",
+        "retired-product",
+    ]
+    assert {item["slug"]: item["is_active"] for item in body["results"]} == {
+        "active-product": True,
+        "retired-product": False,
+    }
+
+
+def test_staff_products_reject_an_invalid_include_inactive_value(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    make_product(home)
+
+    response = get_products(client, user, "home", include_inactive="maybe")
+
+    assert response.status_code == 400
 
 
 def test_staff_products_ignore_a_retired_main_image(client, home, user, media_base_url):
@@ -346,7 +419,7 @@ def test_staff_products_are_paginated(client, home, user):
     assert [item["slug"] for item in body["results"]] == ["product-0", "product-1"]
 
 
-def test_staff_product_detail_returns_the_same_shape_as_a_list_item(
+def test_staff_product_detail_returns_the_product_and_its_active_variants(
     client, home, user, media_base_url
 ):
     grant_membership(user=user, store=home, role_name="content_editor")
@@ -358,32 +431,41 @@ def test_staff_product_detail_returns_the_same_shape_as_a_list_item(
         key="stores/1/media/main.jpg",
         content_hash="main",
     )
+    make_variant(product, option_values={"size": "IND"}, price="399.00")
+    make_variant(product, option_values={"size": "MAT"}, price="499.00")
+    make_variant(
+        product,
+        option_values={"size": "KING"},
+        price="299.00",
+        is_active=False,
+    )
 
     detail = get_product(client, user, product.id)
-    listing = get_products(client, user, "home")
 
     assert detail.status_code == 200
-    assert detail.json() == listing.json()["results"][0]
-    assert detail.json() == {
-        "id": product.id,
-        "name": "Frazada Térmica",
-        "slug": "frazada-termica",
-        "category": {"name": product.category.name, "slug": product.category.slug},
-        "needs_main_image": False,
-        "main_image": {
-            "url": "https://media.example.com/stores/1/media/main.jpg",
-            "thumbnail_url": (
-                "https://media.example.com/stores/1/media/renditions/main-320w-v1.webp"
-            ),
-            "medium_url": ("https://media.example.com/stores/1/media/renditions/main-800w-v1.webp"),
-            "role": "main",
-            "position": 1,
-            "alt_text": "A blanket",
-            "width": 800,
-            "height": 600,
-            "variant": None,
-        },
-    }
+    body = detail.json()
+    assert body["is_active"] is True
+    assert body["main_image"]["url"] == "https://media.example.com/stores/1/media/main.jpg"
+    assert body["variants"] == [
+        {"sku": "FRZ-00001-IND", "price": "399.00"},
+        {"sku": "FRZ-00001-MAT", "price": "499.00"},
+    ]
+
+
+def test_staff_product_detail_returns_an_inactive_product_when_asked(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    product = make_product(home, name="Retired Product", slug="retired-product", is_active=False)
+
+    response = client.get(
+        STAFF_PRODUCT_DETAIL_URL.format(id=product.id),
+        {"include_inactive": "true"},
+        HTTP_AUTHORIZATION=bearer(user),
+        HTTP_X_STORE="home",
+    )
+
+    assert response.status_code == 200
+    assert response.json()["slug"] == "retired-product"
+    assert response.json()["is_active"] is False
 
 
 def test_staff_product_detail_returns_404_for_another_stores_product_without_leaking(

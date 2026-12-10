@@ -144,11 +144,17 @@ class ProductSummarySerializer(serializers.Serializer):
         return ProductImageSerializer(image).data if image is not None else None
 
 
+class StaffVariantSerializer(serializers.Serializer):
+    sku = serializers.CharField()
+    price = serializers.DecimalField(max_digits=10, decimal_places=2)
+
+
 class StaffProductSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
     slug = serializers.CharField()
     category = CategorySummarySerializer()
+    is_active = serializers.BooleanField()
     needs_main_image = serializers.SerializerMethodField()
     main_image = serializers.SerializerMethodField()
 
@@ -160,6 +166,18 @@ class StaffProductSerializer(serializers.Serializer):
     def get_main_image(self, product):
         image = _main_image(product)
         return ProductImageSerializer(image).data if image is not None else None
+
+
+class StaffProductDetailSerializer(StaffProductSerializer):
+    variants = serializers.SerializerMethodField()
+
+    @extend_schema_field(StaffVariantSerializer(many=True))
+    def get_variants(self, product):
+        variants = sorted(
+            (variant for variant in product.variants.all() if variant.is_active),
+            key=lambda variant: variant.sku,
+        )
+        return StaffVariantSerializer(variants, many=True).data
 
 
 class VariantLookupSerializer(VariantSerializer):

@@ -7,6 +7,8 @@ import type {
   PhotoSubmission,
   ProductImage,
   StaffProduct,
+  StaffProductDetail,
+  StaffVariant,
   TokenPairResponse,
 } from "@commerce-platform/api-client";
 
@@ -58,6 +60,10 @@ export type MockPhotoProduct = Omit<StaffProduct, "main_image"> & {
   main_image: ProductImage | null;
 };
 
+export type MockProductDetail = Omit<StaffProductDetail, "main_image"> & {
+  main_image: ProductImage | null;
+};
+
 export const PHOTO_CATEGORIES: Category[] = [
   {
     name: "Almohada",
@@ -81,6 +87,7 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Frazada Térmica",
     slug: "frazada-termica",
     category: { name: "Frazada", slug: "frazada" },
+    is_active: true,
     needs_main_image: false,
     main_image: MAIN_IMAGE,
   },
@@ -89,6 +96,7 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Frazada Invierno",
     slug: "frazada-invierno",
     category: { name: "Frazada", slug: "frazada" },
+    is_active: true,
     needs_main_image: true,
     main_image: null,
   },
@@ -97,6 +105,7 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Almohada Luna",
     slug: "almohada-luna",
     category: { name: "Almohada", slug: "almohada" },
+    is_active: true,
     needs_main_image: true,
     main_image: null,
   },
@@ -105,10 +114,29 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Frazada Otoño",
     slug: "frazada-otono",
     category: { name: "Frazada", slug: "frazada" },
+    is_active: true,
     needs_main_image: false,
     main_image: AUTUMN_IMAGE,
   },
+  {
+    id: 16,
+    name: "Frazada Retirada",
+    slug: "frazada-retirada",
+    category: { name: "Frazada", slug: "frazada" },
+    is_active: false,
+    needs_main_image: true,
+    main_image: null,
+  },
 ];
+
+export const PRODUCT_VARIANTS: Record<number, StaffVariant[]> = {
+  12: [
+    { sku: "FRZ-00001-IND", price: "399.00" },
+    { sku: "FRZ-00001-MAT", price: "499.00" },
+  ],
+  13: [{ sku: "FRZ-00002-MAT", price: "549.00" }],
+  15: [{ sku: "FRZ-00003-MAT", price: "459.00" }],
+};
 
 const HOME_PHOTO_PRODUCTS: MockPhotoProduct[] = [
   {
@@ -116,6 +144,7 @@ const HOME_PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Manta Hogar",
     slug: "manta-hogar",
     category: { name: "Frazada", slug: "frazada" },
+    is_active: true,
     needs_main_image: true,
     main_image: null,
   },
@@ -124,6 +153,7 @@ const HOME_PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Cojín Nube",
     slug: "cojin-nube",
     category: { name: "Almohada", slug: "almohada" },
+    is_active: true,
     needs_main_image: true,
     main_image: null,
   },
@@ -149,13 +179,17 @@ function photoProductsPage(
   const search = url.searchParams.get("search")?.trim() ?? "";
   const category = url.searchParams.get("category") ?? "";
   const needsMainImage = url.searchParams.get("needs_main_image");
+  const includeInactive =
+    url.searchParams.get("include_inactive") === "true";
   const page = Math.max(1, Number(url.searchParams.get("page") ?? "1") || 1);
   const pageSize = Math.max(
     1,
     Math.min(100, Number(url.searchParams.get("page_size") ?? "20") || 20),
   );
 
-  let items = storeProducts;
+  let items = includeInactive
+    ? storeProducts
+    : storeProducts.filter((product) => product.is_active);
   if (search) {
     items = items.filter((product) =>
       normalize(product.name).includes(normalize(search)),
@@ -1084,18 +1118,25 @@ export const handlers = [
       return problem(400, "store_not_found", "No store matches this slug.");
     }
 
+    const url = new URL(request.url);
+    const includeInactive =
+      url.searchParams.get("include_inactive") === "true";
     const product = storeProducts.find(
       (item) => item.id === Number(params.id),
     );
-    if (!product) {
+    if (!product || (!product.is_active && !includeInactive)) {
       return problem(
         404,
         "not_found",
-        "No active product matches this id in this store.",
+        "No product matches this id in this store.",
       );
     }
 
-    return HttpResponse.json(product);
+    const detail: MockProductDetail = {
+      ...product,
+      variants: PRODUCT_VARIANTS[product.id] ?? [],
+    };
+    return HttpResponse.json(detail);
   }),
 
   http.get("*/api/v1/staff/products/", ({ request }) => {

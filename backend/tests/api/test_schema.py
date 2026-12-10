@@ -265,9 +265,11 @@ def test_schema_documents_the_staff_product_list(schema):
         ("search", "query"),
         ("category", "query"),
         ("needs_main_image", "query"),
+        ("include_inactive", "query"),
     } <= _parameter_names(operation)
     example = _success_example(operation)
     assert example["results"][0]["slug"] == "frazada-termica"
+    assert example["results"][0]["is_active"] is True
     assert example["results"][0]["main_image"]["thumbnail_url"]
     assert _example_codes(operation, "400") == {
         "store_header_missing",

@@ -13,9 +13,15 @@ describe("permission-driven menu", () => {
   it("shows the sections the permissions allow", () => {
     expect(segments(["catalog.manage", "inventory.adjust"])).toEqual([
       "",
+      "products",
       "photos",
       "inventory",
     ]);
+  });
+
+  it("puts products behind catalog.manage and keeps inventory behind its own permission", () => {
+    expect(segments(["inventory.adjust"])).toEqual(["", "inventory"]);
+    expect(segments(["catalog.manage"])).toEqual(["", "products", "photos"]);
   });
 
   it("ignores unknown permission codes", () => {
