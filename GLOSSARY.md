@@ -75,6 +75,10 @@ _Avoid_: Brand color, theme
 Something one store sells, described once and offered in one or more variants. The same design sold in two stores is two products, with separate stock.
 _Avoid_: Item, article, listing
 
+**Published**:
+Said of a product the storefront may show. A new product starts unpublished while already active for in-person sales; it cannot be published without a cover.
+_Avoid_: Visible online, released, live
+
 **Variant**:
 One purchasable version of a product, distinguished from its siblings by its option values and identified by its SKU.
 _Avoid_: SKU (as the name of the thing)
@@ -116,12 +120,36 @@ The supplier named "Por definir" that each store assigns to a design whose real 
 _Avoid_: Unknown supplier, default supplier
 
 **Product label**:
-A sticker on one piece that shows its name, variant and price, with a QR code that encodes its label link. Staff scan it to sell and count; customers scan it to open the product.
+A sticker on one piece that shows the store, the product's name, its variant and its SKU, with a QR code that encodes its label link. It never shows a price: the price is on the shelf sign and the link. Staff scan it to sell and count; customers scan it to open the product.
 _Avoid_: Tag, barcode, price tag, shelf label
 
 **Label link**:
-The fixed link a product label encodes, `https://q.berlekgroup.com/<store>/<SKU>`, which the platform redirects to the product page. It never changes once printed.
+The fixed link a product label encodes, in one of two forms: the normal `https://q.berlekgroup.com/<store>/<SKU>`, or the short `https://q.berlekgroup.com/c/<code>` on the 63x22 mm keychain tag. The platform redirects either form to the product. It never changes once printed.
 _Avoid_: Product URL (that is the page, which may change), QR URL
+
+**Label code**:
+The four-symbol code a short label link carries, unique across every store and never reused. It is printed, so it never changes once created.
+_Avoid_: Short code, QR code
+
+**Label format**:
+The size a category gives its product labels: the 51x25 mm (2x1") standard label or the 63x22 mm keychain tag.
+_Avoid_: Label size, template
+
+**Pack**:
+A presentation of one product sold as a sealed unit with its own SKU, price and stock, such as a half dozen or a dozen. Opening it turns it into its loose pieces.
+_Avoid_: Bundle, package (for this)
+
+**Presentation**:
+The option that tells a piece from a pack, with values such as piece, half dozen and dozen; a pack value says how many pieces the pack holds.
+_Avoid_: Pack size, format
+
+**Mixed pack**:
+A pack that mixes the values of exactly one option of its product, such as colors or characters, and keeps every other option fixed; its pieces are distributed when it is opened. Its value code is MIX.
+_Avoid_: Assorted bundle, surtido
+
+**Bundle**:
+A sellable pack whose components are different products, such as a starter kit; unlike a pack, it is not a variant of one product.
+_Avoid_: Combo, kit (as the name of the thing), mixed pack
 
 **Media**:
 A public product image, stored once per store under a content-addressed key and reusable across that store's products.
@@ -186,7 +214,7 @@ Stock held for an order that has not been paid yet, so it cannot be sold twice.
 _Avoid_: Hold, lock, allocation
 
 **Open box**:
-A stock movement that turns one sealed box into its loose pieces in one recorded operation: one box out, its pieces in.
+A stock movement that turns one sealed box or pack into its loose pieces in one recorded operation: one unit out, its pieces in.
 _Avoid_: Unpack, split, break down
 
 **Opening stock**:
@@ -256,6 +284,20 @@ _Avoid_: Courier, paquetería (in code)
 **Shipping label**:
 The 4x6" label printed for a shipment, with the carrier's tracking code.
 _Avoid_: Guide, waybill, product label (that one goes on a piece)
+
+### Printing
+
+**Print agent**:
+The service on the shop computer that takes print jobs from the platform and writes them to a local printer over USB. It connects out to the platform, never the other way around.
+_Avoid_: Print server, print bridge
+
+**Print job**:
+One request to print one label or receipt, with its copies, its printer role and its rendered bytes.
+_Avoid_: Print task, print order
+
+**Printer role**:
+The logical printer a print job is for, such as product label, receipt or shipping label; the print agent maps it to a physical printer.
+_Avoid_: Printer, device (when meaning the role)
 
 ### Agents
 

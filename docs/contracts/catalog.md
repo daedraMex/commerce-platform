@@ -23,6 +23,7 @@ imported, and it may evolve while the catalog is being finished.
       "name": "Frazada",
       "sku_code": "FRZ",
       "shape": "rectangle",
+      "label_format": "standard_2x1",
       "option_schema": [
         {
           "code": "size",
@@ -78,11 +79,118 @@ without breaking the command. The lists may be empty.
 | `name` | yes | Display name. |
 | `sku_code` | yes | Uppercased SKU prefix. A used code cannot change (see below). |
 | `shape` | no, defaults to `rectangle` | `rectangle` or `contour` (`Category.Shape`). |
+| `label_format` | no, defaults to `standard_2x1` | `standard_2x1` or `keychain_tag`; the size of a piece's product label. A pack always uses `standard_2x1`. |
 | `option_schema` | no, defaults to `[]` | ADR-0024 option schema, validated before anything is written. |
 | `attribute_schema` | no, defaults to `[]` | ADR-0024 attribute schema, validated before anything is written. |
 
 Unknown category keys are ignored. As a convenience, `categories` may also be a JSON
 object keyed by slug; the canonical form is the list shown above.
+
+A keychain category that sells pieces and packs uses the reserved `presentation`
+and `MIX` values:
+
+```json
+{
+  "slug": "llavero-demon-slayer",
+  "name": "Llavero Demon Slayer",
+  "sku_code": "LDS",
+  "shape": "contour",
+  "label_format": "keychain_tag",
+  "option_schema": [
+    {
+      "code": "presentation",
+      "label": "Presentation",
+      "values": [
+        {"code": "PZA", "label": "Piece", "pieces": 1},
+        {"code": "MDC", "label": "Half dozen", "pieces": 6},
+        {"code": "DOC", "label": "Dozen", "pieces": 12}
+      ]
+    },
+    {
+      "code": "character",
+      "label": "Character",
+      "values": [
+        {"code": "TANJIRO", "label": "Tanjiro"},
+        {"code": "NEZUKO", "label": "Nezuko"},
+        {"code": "MIX", "label": "Assorted"}
+      ]
+    }
+  ],
+  "attribute_schema": []
+}
+```
+
+## catalog.label-format
+
+**Owner:** Phase 4c
+
+`Category.label_format` is the size a category gives its **product labels**
+(GLOSSARY.md): `standard_2x1` (the default) or `keychain_tag`. It is set by the
+`catalog.definition-file` and validated with the rest of the category.
+
+- A piece variant whose category is `keychain_tag` is printed on the 63x22 mm
+  tag with the short label link (`labels.short-link`).
+- Every pack variant, and every piece variant of a `standard_2x1` category, is
+  printed on the 51x25 mm label with the normal label link.
+- The field is staff configuration; it is not exposed by the public catalog API.
+
+## catalog.presentation
+
+**Owner:** Phase 4c
+
+The category option schema uses two reserved codes, validated before anything is
+written:
+
+- `presentation`: the option that tells a piece from a pack. Every value of the
+  `presentation` option carries a positive integer `pieces`; `PZA` means one
+  piece. Other options reject `pieces`. The initial values are `PZA` (1), `MDC`
+  (6) and `DOC` (12); another pack size is data with its own `pieces`.
+- `MIX`: the value of a **mixed pack** (GLOSSARY.md). It may appear in at most
+  one option other than `presentation` in a category's schema; a variant that
+  uses it must also have `presentation` and a value other than `PZA`; every
+  other option is fixed. A product without a `presentation` option has only
+  pieces and never uses `MIX`. A variant with `presentation = PZA` never uses
+  `MIX`.
+- `build_sku` includes both reserved values like any other option code; the
+  existing SKU-overlap check sees them.
+
+A pack is a variant with `presentation` other than `PZA` (ADR-0039). Its pieces'
+labels are not printed while it is sealed; opening it is the Phase 5 Open box
+movement.
+
+## catalog.label-code
+
+**Owner:** Phase 4c
+
+`ProductVariant.label_code` is the **label code** (GLOSSARY.md): exactly four
+symbols from the 29-symbol alphabet, stored uppercase, unique across every store
+ignoring case, never changed and never reused. It is generated lazily and
+idempotently the first time a short label is requested, and only for a piece
+variant of a `keychain_tag` category; the printing module enforces that policy.
+The field is never exposed by the public catalog API. The route that uses it is
+`labels.short-link`.
+
+## catalog.published
+
+**Owner:** Phase 4c
+
+A product is **published** (GLOSSARY.md) for the storefront separately from being
+active for in-person sales.
+
+- `Product.is_published` defaults to `false`. A new product is active for the
+  shop but hidden from the public catalog.
+- Public product queries (list, detail, search and collections) include a product
+  only when it is published, active, and its category is active; its variants
+  also filter on active.
+- Staff catalog endpoints show published and unpublished products.
+- The label redirects, the in-person flow and the Phase 5c checkout use `active`,
+  not `published`: a piece can be in the shop before its product is published
+  online.
+- Publishing requires an approved cover (the product's approved main image). The
+  staff use case checks it; a product without one cannot become published.
+- The Phase 4c data migration publishes only active products that already have an
+  approved cover. Every other product, including the Phase 6a sample products
+  without photos, stays unpublished.
 
 ## catalog.load-schema-command
 
