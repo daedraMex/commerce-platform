@@ -12,6 +12,9 @@ from itertools import product
 
 ATTRIBUTE_TYPES = frozenset({"text", "number", "boolean", "choice"})
 SIZE_OPTION_CODE = "size"
+PRESENTATION_OPTION_CODE = "presentation"
+MIX_VALUE_CODE = "MIX"
+PIECE_PRESENTATION_CODE = "PZA"
 SLUG_MAX_LENGTH = 100
 SKU_MAX_LENGTH = 100
 
@@ -42,6 +45,10 @@ def _require_string(entry, key, name):
 
 def _positive_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+
+
+def _positive_integer(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
 def validate_attribute_schema(schema) -> None:
@@ -90,6 +97,7 @@ def validate_option_schema(schema) -> None:
         raise CatalogRuleError("The option schema must be a list.")
 
     seen_codes = set()
+    mix_options = []
     for index, entry in enumerate(schema):
         name = _entry_name(index, entry, "option", "code")
         if not isinstance(entry, Mapping):
@@ -111,6 +119,7 @@ def validate_option_schema(schema) -> None:
 
         # ADR-0024 has no size flag; Phase 4 categories call their size option "size".
         is_size = code.strip().lower() == SIZE_OPTION_CODE
+        is_presentation = code.strip().lower() == PRESENTATION_OPTION_CODE
         seen_value_codes = set()
         for value_index, value in enumerate(values):
             value_name = _entry_name(value_index, value, f"value of option '{code}'", "code")
@@ -128,6 +137,28 @@ def validate_option_schema(schema) -> None:
                 )
             seen_value_codes.add(value_code)
             _require_string(value, "label", value_name)
+            normalized_value_code = value_code.strip().upper()
+
+            if is_presentation:
+                if normalized_value_code == MIX_VALUE_CODE:
+                    raise CatalogRuleError(
+                        f"{_capitalized(value_name)} cannot be the reserved MIX value."
+                    )
+                if "pieces" not in value:
+                    raise CatalogRuleError(f"{_capitalized(value_name)} is missing 'pieces'.")
+                if not _positive_integer(value["pieces"]):
+                    raise CatalogRuleError(
+                        f"{_capitalized(value_name)} needs a positive integer 'pieces'."
+                    )
+                if normalized_value_code == PIECE_PRESENTATION_CODE and value["pieces"] != 1:
+                    raise CatalogRuleError(
+                        f"{_capitalized(value_name)} is PZA and must hold exactly one piece."
+                    )
+            elif "pieces" in value:
+                raise CatalogRuleError(
+                    f"{_capitalized(value_name)} has 'pieces' but option '{code}' "
+                    f"is not a presentation."
+                )
 
             if is_size:
                 for dimension in ("width_cm", "height_cm"):
@@ -146,6 +177,20 @@ def validate_option_schema(schema) -> None:
                             f"{_capitalized(value_name)} has a '{dimension}' but "
                             f"option '{code}' is not a size."
                         )
+
+        if not is_presentation and any(
+            value_entry.get("code", "").strip().upper() == MIX_VALUE_CODE
+            for value_entry in values
+            if isinstance(value_entry, Mapping)
+        ):
+            mix_options.append(code)
+
+    if len(mix_options) > 1:
+        listed = ", ".join(f"'{code}'" for code in mix_options)
+        raise CatalogRuleError(
+            f"The MIX value may appear in at most one option other than presentation; "
+            f"found it in {listed}."
+        )
 
 
 def sku_suffixes(option_schema) -> frozenset[str]:
@@ -264,6 +309,22 @@ def validate_option_values(option_values, option_schema: Sequence[Mapping[str, o
         valid_codes = {entry["code"] for entry in option["values"]}
         if value not in valid_codes:
             raise CatalogRuleError(f"Unknown value '{value}' for option '{code}'.")
+
+    presentation_value = None
+    mix_used = False
+    for option in option_schema:
+        value = option_values[option["code"]]
+        if option["code"].strip().lower() == PRESENTATION_OPTION_CODE:
+            presentation_value = value
+        elif str(value).strip().upper() == MIX_VALUE_CODE:
+            mix_used = True
+
+    if not mix_used:
+        return
+    if presentation_value is None:
+        raise CatalogRuleError("A product without a presentation option never uses the MIX value.")
+    if str(presentation_value).strip().upper() == PIECE_PRESENTATION_CODE:
+        raise CatalogRuleError("A variant with presentation PZA never uses the MIX value.")
 
 
 @dataclass(frozen=True, slots=True)

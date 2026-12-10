@@ -202,3 +202,70 @@ def test_the_default_product_name_joins_the_category_and_design():
 
 def test_the_default_product_name_works_without_a_design():
     assert default_product_name("Frazada", None) == "Frazada"
+
+
+def keychain_schema(*presentation_values, character_values=None):
+    return [
+        {
+            "code": "presentation",
+            "label": "Presentation",
+            "values": list(presentation_values),
+        },
+        {
+            "code": "character",
+            "label": "Character",
+            "values": character_values
+            or [
+                {"code": "TANJIRO", "label": "Tanjiro"},
+                {"code": "MIX", "label": "Assorted"},
+            ],
+        },
+    ]
+
+
+def test_a_mixed_pack_variant_with_a_non_piece_presentation_passes():
+    schema = keychain_schema(
+        {"code": "PZA", "label": "Piece", "pieces": 1},
+        {"code": "DOC", "label": "Dozen", "pieces": 12},
+    )
+
+    validate_option_values({"presentation": "DOC", "character": "MIX"}, schema)
+
+
+def test_a_mixed_pack_variant_cannot_be_a_piece():
+    schema = keychain_schema({"code": "PZA", "label": "Piece", "pieces": 1})
+
+    with pytest.raises(CatalogRuleError) as error:
+        validate_option_values({"presentation": "PZA", "character": "MIX"}, schema)
+
+    assert "MIX" in str(error.value)
+
+
+def test_a_product_without_presentation_cannot_use_mix():
+    schema = [
+        {
+            "code": "character",
+            "label": "Character",
+            "values": [
+                {"code": "TANJIRO", "label": "Tanjiro"},
+                {"code": "MIX", "label": "Assorted"},
+            ],
+        }
+    ]
+
+    with pytest.raises(CatalogRuleError) as error:
+        validate_option_values({"character": "MIX"}, schema)
+
+    assert "MIX" in str(error.value)
+
+
+def test_the_sku_includes_presentation_and_mix_like_any_other_option():
+    schema = keychain_schema(
+        {"code": "PZA", "label": "Piece", "pieces": 1},
+        {"code": "DOC", "label": "Dozen", "pieces": 12},
+    )
+
+    assert (
+        build_sku("LDS", 12, schema, {"presentation": "DOC", "character": "MIX"})
+        == "LDS-00012-DOC-MIX"
+    )

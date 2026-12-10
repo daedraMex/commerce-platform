@@ -123,11 +123,20 @@ class Category(models.Model):
         # Contour is an irregular outline; Phase 4b cuts it out of the background.
         CONTOUR = "contour", "Contour"
 
+    class LabelFormat(models.TextChoices):
+        STANDARD_2X1 = "standard_2x1", "Standard 2x1"
+        KEYCHAIN_TAG = "keychain_tag", "Keychain tag"
+
     store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="categories")
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=SLUG_MAX_LENGTH, blank=True)
     sku_code = models.CharField(max_length=20)
     shape = models.CharField(max_length=10, choices=Shape.choices)
+    label_format = models.CharField(
+        max_length=20,
+        choices=LabelFormat.choices,
+        default=LabelFormat.STANDARD_2X1,
+    )
     attribute_schema = models.JSONField(default=list, blank=True)
     option_schema = models.JSONField(default=list, blank=True)
     is_active = models.BooleanField(default=True)
@@ -151,6 +160,7 @@ class Category(models.Model):
     def clean(self):
         self.sku_code = (self.sku_code or "").strip().upper()
         self._ensure_slug()
+        self._validate_label_format()
         self._validate_schema()
         self._validate_schema_change()
         self._validate_sku_overlap()
@@ -159,6 +169,12 @@ class Category(models.Model):
         self.slug = slugify(self.slug or self.name)
         if not self.slug:
             raise ValidationError({"slug": "Add a name that can produce a slug."})
+
+    def _validate_label_format(self):
+        if self.label_format in self.LabelFormat.values:
+            return
+        choices = ", ".join(self.LabelFormat.values)
+        raise ValidationError({"label_format": f"The label format must be one of: {choices}."})
 
     def _validate_schema(self):
         try:

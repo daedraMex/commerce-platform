@@ -272,3 +272,146 @@ def test_an_unknown_or_inactive_store_is_rejected(tmp_path):
         run_load(store="home", file=str(path))
     with pytest.raises(CommandError, match="No store"):
         run_load(store="missing", file=str(path))
+
+
+def keychain_options():
+    return [
+        {
+            "code": "presentation",
+            "label": "Presentation",
+            "values": [
+                {"code": "PZA", "label": "Piece", "pieces": 1},
+                {"code": "DOC", "label": "Dozen", "pieces": 12},
+            ],
+        },
+        {
+            "code": "character",
+            "label": "Character",
+            "values": [
+                {"code": "TANJIRO", "label": "Tanjiro"},
+                {"code": "MIX", "label": "Assorted"},
+            ],
+        },
+    ]
+
+
+def test_the_definition_sets_label_format_and_defaults_to_standard(tmp_path):
+    make_store()
+    path = write_definition(
+        tmp_path,
+        definition(
+            category(),
+            category(
+                slug="llavero",
+                name="Llavero",
+                sku_code="LDS",
+                shape="contour",
+                label_format="keychain_tag",
+                option_schema=keychain_options(),
+            ),
+        ),
+    )
+
+    run_load(store="home", file=str(path))
+
+    frazada = Category.objects.get(store__slug="home", slug="frazada")
+    llavero = Category.objects.get(store__slug="home", slug="llavero")
+    assert frazada.label_format == Category.LabelFormat.STANDARD_2X1
+    assert llavero.label_format == Category.LabelFormat.KEYCHAIN_TAG
+
+
+def test_an_invalid_label_format_rejects_the_whole_load(tmp_path):
+    make_store()
+    path = write_definition(tmp_path, definition(category(label_format="giant_label")))
+
+    with pytest.raises(CommandError, match="label format"):
+        run_load(store="home", file=str(path))
+
+    assert not Category.objects.exists()
+    assert not Supplier.objects.exists()
+
+
+def test_an_invalid_presentation_schema_rejects_the_whole_load(tmp_path):
+    make_store()
+    broken = category(
+        option_schema=[
+            {
+                "code": "presentation",
+                "label": "Presentation",
+                "values": [{"code": "MDC", "label": "Half dozen", "pieces": 0}],
+            }
+        ]
+    )
+    path = write_definition(tmp_path, definition(broken))
+
+    with pytest.raises(CommandError, match="pieces"):
+        run_load(store="home", file=str(path))
+
+    assert not Category.objects.exists()
+    assert not Supplier.objects.exists()
+
+
+def test_loading_a_store_never_changes_another_stores_label_format(tmp_path):
+    home = make_store()
+    anime = make_store("anime", "Anime")
+    anime_category = Category.objects.create(
+        store=anime,
+        name="Llavero",
+        slug="llavero",
+        sku_code="LDS",
+        shape=Category.Shape.CONTOUR,
+        label_format=Category.LabelFormat.KEYCHAIN_TAG,
+        option_schema=keychain_options(),
+    )
+    path = write_definition(tmp_path, definition())
+
+    run_load(store="home", file=str(path))
+
+    anime_category.refresh_from_db()
+    assert anime_category.label_format == Category.LabelFormat.KEYCHAIN_TAG
+    assert (
+        Category.objects.get(store=home, slug="frazada").label_format
+        == Category.LabelFormat.STANDARD_2X1
+    )
+
+
+def test_mix_in_two_options_rejects_the_whole_load_without_touching_another_store(tmp_path):
+    home = make_store()
+    anime = make_store("anime", "Anime")
+    other = Category.objects.create(
+        store=anime,
+        name="Frazada anime",
+        slug="frazada",
+        sku_code="FRZ",
+        shape=Category.Shape.RECTANGLE,
+        option_schema=size_schema("IND"),
+    )
+    broken = category(
+        option_schema=[
+            {
+                "code": "presentation",
+                "label": "Presentation",
+                "values": [{"code": "DOC", "label": "Dozen", "pieces": 12}],
+            },
+            {
+                "code": "character",
+                "label": "Character",
+                "values": [{"code": "MIX", "label": "Assorted"}],
+            },
+            {
+                "code": "color",
+                "label": "Color",
+                "values": [{"code": "MIX", "label": "Assorted"}],
+            },
+        ]
+    )
+    path = write_definition(tmp_path, definition(broken))
+
+    with pytest.raises(CommandError, match="MIX"):
+        run_load(store="home", file=str(path))
+
+    assert not Category.objects.filter(store=home).exists()
+    assert not Supplier.objects.exists()
+    other.refresh_from_db()
+    assert other.option_schema == size_schema("IND")
+    assert other.label_format == Category.LabelFormat.STANDARD_2X1

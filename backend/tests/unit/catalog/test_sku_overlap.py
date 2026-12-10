@@ -97,3 +97,33 @@ def test_suffixes_combine_every_option_in_order():
 
 def test_a_category_without_options_has_one_empty_suffix():
     assert sku_suffixes([]) == frozenset({""})
+
+
+def keychain_schema():
+    return [
+        {
+            "code": "presentation",
+            "label": "Presentation",
+            "values": [
+                {"code": "PZA", "label": "Piece", "pieces": 1},
+                {"code": "DOC", "label": "Dozen", "pieces": 12},
+            ],
+        },
+        {
+            "code": "character",
+            "label": "Character",
+            "values": [
+                {"code": "TANJIRO", "label": "Tanjiro"},
+                {"code": "MIX", "label": "Assorted"},
+            ],
+        },
+    ]
+
+
+def test_presentation_and_mix_values_take_part_in_the_overlap_check():
+    others = [OtherCategory("Llavero de otro", "LDS", keychain_schema())]
+
+    conflicts = find_sku_conflicts(sku_code="LDS", option_schema=keychain_schema(), others=others)
+
+    assert len(conflicts) == 1
+    assert "DOC-MIX" in conflicts[0].codes
