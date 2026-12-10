@@ -281,3 +281,100 @@ def test_a_non_size_option_needs_no_dimensions():
             }
         ]
     )
+
+
+def presentation_option(*values):
+    return [{"code": "presentation", "label": "Presentation", "values": list(values)}]
+
+
+def test_a_presentation_option_with_positive_pieces_passes():
+    validate_option_schema(
+        presentation_option(
+            {"code": "PZA", "label": "Piece", "pieces": 1},
+            {"code": "MDC", "label": "Half dozen", "pieces": 6},
+            {"code": "DOC", "label": "Dozen", "pieces": 12},
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "pieces",
+    [None, 0, -1, 1.5, "6", True, False],
+)
+def test_a_presentation_value_needs_a_positive_integer_pieces(pieces):
+    value = {"code": "MDC", "label": "Half dozen"}
+    if pieces is not None:
+        value["pieces"] = pieces
+
+    with pytest.raises(CatalogRuleError) as error:
+        validate_option_schema(presentation_option(value))
+
+    assert "pieces" in str(error.value)
+
+
+def test_a_non_presentation_value_rejects_pieces():
+    with pytest.raises(CatalogRuleError) as error:
+        validate_option_schema(
+            [
+                {
+                    "code": "color",
+                    "label": "Color",
+                    "values": [{"code": "RED", "label": "Red", "pieces": 6}],
+                }
+            ]
+        )
+
+    assert "pieces" in str(error.value)
+
+
+def test_pza_must_mean_one_piece():
+    with pytest.raises(CatalogRuleError) as error:
+        validate_option_schema(presentation_option({"code": "PZA", "label": "Piece", "pieces": 6}))
+
+    assert "PZA" in str(error.value)
+
+
+def test_mix_may_appear_in_one_option_other_than_presentation():
+    validate_option_schema(
+        [
+            *presentation_option({"code": "PZA", "label": "Piece", "pieces": 1}),
+            {
+                "code": "character",
+                "label": "Character",
+                "values": [
+                    {"code": "TANJIRO", "label": "Tanjiro"},
+                    {"code": "MIX", "label": "Assorted"},
+                ],
+            },
+        ]
+    )
+
+
+def test_mix_in_two_options_other_than_presentation_is_rejected():
+    with pytest.raises(CatalogRuleError) as error:
+        validate_option_schema(
+            [
+                *presentation_option({"code": "DOC", "label": "Dozen", "pieces": 12}),
+                {
+                    "code": "character",
+                    "label": "Character",
+                    "values": [{"code": "MIX", "label": "Assorted"}],
+                },
+                {
+                    "code": "color",
+                    "label": "Color",
+                    "values": [{"code": "MIX", "label": "Assorted"}],
+                },
+            ]
+        )
+
+    assert "MIX" in str(error.value)
+
+
+def test_mix_cannot_be_a_presentation_value():
+    with pytest.raises(CatalogRuleError) as error:
+        validate_option_schema(
+            presentation_option({"code": "MIX", "label": "Assorted", "pieces": 6})
+        )
+
+    assert "MIX" in str(error.value)

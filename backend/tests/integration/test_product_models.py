@@ -465,3 +465,54 @@ def test_a_variant_accepts_optional_shipping_fields():
 
     assert variant.weight_grams == 1200
     assert variant.package_length_cm == Decimal("40.00")
+
+
+def keychain_schema():
+    return [
+        {
+            "code": "presentation",
+            "label": "Presentation",
+            "values": [
+                {"code": "PZA", "label": "Piece", "pieces": 1},
+                {"code": "DOC", "label": "Dozen", "pieces": 12},
+            ],
+        },
+        {
+            "code": "character",
+            "label": "Character",
+            "values": [
+                {"code": "TANJIRO", "label": "Tanjiro"},
+                {"code": "MIX", "label": "Assorted"},
+            ],
+        },
+    ]
+
+
+def test_a_mixed_pack_variant_with_a_pack_presentation_is_saved():
+    home = make_store("home", "Home")
+    supplier = make_supplier(home)
+    design = make_design(home, supplier)
+    category = make_category(
+        home, name="Llavero", slug="llavero", sku_code="LDS", option_schema=keychain_schema()
+    )
+    product = make_product(home, category, design)
+
+    variant = make_variant(product, option_values={"presentation": "DOC", "character": "MIX"})
+
+    assert variant.sku == "LDS-00001-DOC-MIX"
+
+
+def test_a_piece_variant_cannot_use_mix():
+    home = make_store("home", "Home")
+    supplier = make_supplier(home)
+    design = make_design(home, supplier)
+    category = make_category(
+        home, name="Llavero", slug="llavero", sku_code="LDS", option_schema=keychain_schema()
+    )
+    product = make_product(home, category, design)
+
+    with pytest.raises(ValidationError) as error:
+        make_variant(product, option_values={"presentation": "PZA", "character": "MIX"})
+
+    assert "MIX" in str(error.value)
+    assert not ProductVariant.objects.exists()

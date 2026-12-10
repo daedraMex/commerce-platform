@@ -41,6 +41,7 @@ class CategoryDefinition:
     name: str
     sku_code: str
     shape: str
+    label_format: str
     option_schema: list
     attribute_schema: list
 
@@ -49,6 +50,7 @@ class CategoryDefinition:
             "name": self.name,
             "sku_code": self.sku_code,
             "shape": self.shape,
+            "label_format": self.label_format,
             "option_schema": self.option_schema,
             "attribute_schema": self.attribute_schema,
         }
@@ -269,6 +271,17 @@ def _parse_category(index, entry):
             f"Category {index} ({slug}) has the unknown shape {raw_shape!r}; use one of: {choices}."
         )
 
+    raw_label_format = entry.get("label_format", Category.LabelFormat.STANDARD_2X1)
+    if not isinstance(raw_label_format, str):
+        raise DefinitionError(f"Category {index} ({slug}) has a non-text 'label_format'.")
+    label_format = raw_label_format.strip().lower()
+    if label_format not in Category.LabelFormat.values:
+        choices = ", ".join(Category.LabelFormat.values)
+        raise DefinitionError(
+            f"Category {index} ({slug}) has the unknown label format {raw_label_format!r}; "
+            f"use one of: {choices}."
+        )
+
     option_schema = entry.get("option_schema", [])
     try:
         validate_option_schema(option_schema)
@@ -290,6 +303,7 @@ def _parse_category(index, entry):
         name=name,
         sku_code=sku_code,
         shape=shape,
+        label_format=label_format,
         option_schema=option_schema,
         attribute_schema=attribute_schema,
     )

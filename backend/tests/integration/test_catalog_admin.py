@@ -69,6 +69,7 @@ def category_form(
     option_schema,
     slug="",
     shape=Category.Shape.RECTANGLE,
+    label_format=Category.LabelFormat.STANDARD_2X1,
     attribute_schema=None,
 ):
     return {
@@ -77,6 +78,7 @@ def category_form(
         "slug": slug,
         "sku_code": sku_code,
         "shape": shape,
+        "label_format": label_format,
         "attribute_schema": json.dumps(attribute_schema or []),
         "option_schema": json.dumps(option_schema),
         "is_active": "on",

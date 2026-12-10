@@ -318,6 +318,7 @@ def _definition_categories(definition):
             name=category.name,
             sku_code=category.sku_code,
             shape=category.shape,
+            label_format=category.label_format,
             option_schema=category.option_schema,
             attribute_schema=category.attribute_schema,
         )

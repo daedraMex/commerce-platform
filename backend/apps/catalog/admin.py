@@ -76,8 +76,8 @@ class DesignAdmin(NoDeleteAdmin):
 
 @admin.register(Category)
 class CategoryAdmin(NoDeleteAdmin):
-    list_display = ("name", "store", "slug", "sku_code", "shape", "is_active")
-    list_filter = ("store", "shape", "is_active")
+    list_display = ("name", "store", "slug", "sku_code", "shape", "label_format", "is_active")
+    list_filter = ("store", "shape", "label_format", "is_active")
     search_fields = ("name", "slug", "sku_code")
     ordering = ("store", "name")
 

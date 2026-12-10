@@ -204,8 +204,8 @@ load_catalog_schema --store <slug> --file <catalog-definition.json> [--dry-run]
 - Reads a `catalog.definition-file`, validates its JSON shape and every category schema,
   then applies the whole file in one transaction.
 - **Identity and upsert:** suppliers by exact `name`, categories by normalized `slug`.
-  Existing rows get the file's name, `sku_code`, shape and schemas. Rows missing from the
-  file are left untouched, never deleted or deactivated, so the command converges on
+  Existing rows get the file's name, `sku_code`, shape, label format and schemas. Rows missing
+  from the file are left untouched, never deleted or deactivated, so the command converges on
   re-run and is safe while the file evolves.
 - **Never change a used `sku_code`:** the model rejects a change when any variant was
   generated from it, and the command turns that into a clear `CommandError`. Before the
@@ -276,7 +276,8 @@ verify_catalog_import --manifest <catalog-manifest.json> [--json] [--ignore-extr
   CSV, parsed with the same rules as `load_catalog_schema` and `import_catalog`. Images
   are excluded because photos are taken in production.
 - **Compared:** each manifest store exists and has the expected `is_active`; categories
-  exist with the same name, `sku_code`, shape and schemas; suppliers exist and are active;
+  exist with the same name, `sku_code`, shape, label format and schemas; suppliers exist and
+  are active;
   designs, products and variants derived from the rows exist and are active, with the
   same `option_values`, `price`, `compare_at_price`, `cost`, dimensions, product
   attributes and description. Each variant's SKU is rebuilt from its category, its

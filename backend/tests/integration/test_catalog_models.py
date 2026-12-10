@@ -288,3 +288,31 @@ def test_a_supplier_with_designs_cannot_be_deleted():
 
     with pytest.raises(ProtectedError):
         supplier.delete()
+
+
+def test_a_category_defaults_its_label_format_to_standard():
+    home = make_store("home", "Home")
+
+    category = Category.objects.create(
+        store=home,
+        name="Llavero",
+        sku_code="LDS",
+        shape=Category.Shape.CONTOUR,
+    )
+
+    assert category.label_format == Category.LabelFormat.STANDARD_2X1
+
+
+def test_a_category_rejects_an_unknown_label_format_when_saved():
+    home = make_store("home", "Home")
+
+    with pytest.raises(ValidationError):
+        Category.objects.create(
+            store=home,
+            name="Llavero",
+            sku_code="LDS",
+            shape=Category.Shape.CONTOUR,
+            label_format="giant_label",
+        )
+
+    assert not Category.objects.exists()
