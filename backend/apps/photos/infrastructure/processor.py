@@ -58,9 +58,11 @@ class PillowPhotoProcessor:
         frame = CropRect(0, 0, max(1, round(average_width)), max(1, round(average_height)))
         fitted = fit_crop(frame, ratio)
 
+        # Pillow's QUAD transform reads the source corners as upper-left,
+        # lower-left, lower-right, upper-right; any other order transposes the photo.
         source = tuple(
             coordinate
-            for point in (top_left, top_right, bottom_right, bottom_left)
+            for point in (top_left, bottom_left, bottom_right, top_right)
             for coordinate in (point.x, point.y)
         )
         return image.transform(
