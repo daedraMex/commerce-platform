@@ -458,8 +458,9 @@ guardados en el pedido. Las tiendas abren en la fase 7; esta fase solo agrega lo
 - Módulo `social` y agente `@social`: calendario, generador, validador, aprobación y publicación.
 - Diseños del agente `@social` con plantillas por tienda (kit de marca: colores, logo, mascota,
   tipografía) y formatos fijos (1080x1080, 1080x1350, 1080x1920, 1200x630). Usan la foto aprobada
-  del producto sin alterarlo (ADR-0033); el staff edita el texto antes de aprobar y descarga el
-  PNG. Sin editor libre tipo Canva.
+  del producto (ADR-0030), de origen permitido (ADR-0033); el diseño puede cambiar fondo y
+  decoración pero nunca altera el producto (requisito nuevo, se vuelve ADR en el grilling de la
+  Fase 9). El staff edita el texto antes de aprobar y descarga el PNG. Sin editor libre tipo Canva.
 - Los agentes también recomiendan paquetes de productos y escriben guiones de grabación
   (tomas, duración, gancho, texto en pantalla) al estilo de los videos de referencia; el
   staff graba los videos y los sube por Quetzal (fase 4d). Nada de video generado por IA.

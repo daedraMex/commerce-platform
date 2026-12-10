@@ -759,8 +759,10 @@ Goal: scheduled, validated and approved social media posts.
 - Publishers for Meta Graph API and TikTok Content Posting API behind ports.
 - @social designs: per-store templates (brand kit: colors, logo, mascot, typography) in
   fixed formats (1080x1080, 1080x1350, 1080x1920, 1200x630). They use the product's
-  approved photo without altering the product (ADR-0033); staff edit the text before
-  approving and download the PNG. No free-form Canva-style editor.
+  approved photo (ADR-0030) from an allowed source (ADR-0033); a design may change the
+  background and decoration but never alters the product (a new requirement that becomes
+  an ADR in the Phase 9 grilling). Staff edit the text before approving and download
+  the PNG. No free-form Canva-style editor.
 - evals/: dataset, graders (code and model based) and a runner; a GitHub Actions job runs
   it when prompts change and fails below the threshold.
 ```
