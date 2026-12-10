@@ -456,6 +456,11 @@ guardados en el pedido. Las tiendas abren en la fase 7; esta fase solo agrega lo
   `AgentDefinition` (handle, prompt, versión, modelo, herramientas permitidas), `AgentRun`.
 - Colas separadas: `realtime`, `agents_batch`, `default`.
 - Módulo `social` y agente `@social`: calendario, generador, validador, aprobación y publicación.
+- Diseños del agente `@social` con plantillas por tienda (kit de marca: colores, logo, mascota,
+  tipografía) y formatos fijos (1080x1080, 1080x1350, 1080x1920, 1200x630). Usan la foto aprobada
+  del producto (ADR-0030), de origen permitido (ADR-0033); el diseño puede cambiar fondo y
+  decoración pero nunca altera el producto (requisito nuevo, se vuelve ADR en el grilling de la
+  Fase 9). El staff edita el texto antes de aprobar y descarga el PNG. Sin editor libre tipo Canva.
 - Los agentes también recomiendan paquetes de productos y escriben guiones de grabación
   (tomas, duración, gancho, texto en pantalla) al estilo de los videos de referencia; el
   staff graba los videos y los sube por Quetzal (fase 4d). Nada de video generado por IA.
@@ -485,7 +490,14 @@ aparece en Instagram.
 - Adaptador de WhatsApp: webhook con firma, envío de mensajes, plantillas aprobadas.
 - Agente `@ventas`: busca productos, consulta stock, arma el carrito, genera link de pago,
   traspasa a humano; un turno a la vez por conversación con agrupación de mensajes en ráfaga.
-- Bandeja de conversaciones en traspaso (admin y aviso en Teams).
+- Tablero de conversaciones en Quetzal, por tienda, con las columnas Nuevo → Cotizado → Apartado →
+  Pagado → Entregado. Las tarjetas se mueven solas por eventos del sistema: primer mensaje o
+  escaneo de QR, cotización o link de pago enviado, anticipo, pago confirmado por el proveedor y
+  entrega. Cada tarjeta muestra nombre, interés, monto, canal de origen, etiquetas (reventa,
+  mayoreo, regalo, VIP) e historial. Vista de tablero y de tabla, con conteo y total por columna.
+  Reemplaza a la bandeja de traspaso como vista principal; el aviso en Teams se mantiene.
+- Mensajes enriquecidos en vez de párrafos: tarjeta de producto con su foto aprobada, y cotización
+  con desglose (productos, envío, total) y link de pago.
 - `Order.conversation_id` y métricas de costo por conversación y tasa de traspaso.
 - Clienta conocida y clienta nueva: el agente reconoce a quien ya compró por su número de WhatsApp
   y trabaja con lo que la tienda ya sabe de ella (direcciones de envío, pedidos anteriores, notas del
@@ -499,7 +511,9 @@ link y el pedido aparece como venta de esa conversación.
 **Objetivo:** recuperar ventas que se quedaron a medias, sin molestar.
 **Entregables:** reglas en código (sin respuesta, carrito abandonado, postventa); agente
 `@seguimiento` que redacta sobre plantillas; límite de frecuencia por cliente; baja inmediata ante
-"no me escribas"; relevo a `@ventas` cuando el cliente responde con intención de compra.
+"no me escribas"; relevo a `@ventas` cuando el cliente responde con intención de compra;
+campañas de WhatsApp con plantillas aprobadas por Meta, solo a clientas con consentimiento de
+marketing, con métricas por campaña: enviados, compraron y ventas.
 **Criterio de salida:** un carrito abandonado recibe un seguimiento con plantilla y, si el cliente
 responde, la conversación pasa a ventas.
 
