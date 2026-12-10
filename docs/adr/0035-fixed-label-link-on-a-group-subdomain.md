@@ -32,3 +32,32 @@ its own number; otherwise one shared number is used. Unknown or inactive stores
 and SKUs get a minimal friendly noindex 404 page with no data leak. Phase 7
 changes only the target template to the storefront product page; the label link
 format and the route never change.
+
+## Amendment (2026-12-10)
+
+From Phase 4c a product label may encode a second, short form of the label
+link, `https://q.berlekgroup.com/c/<code>`, only on the 63x22 mm keychain tag,
+where the normal link does not scan. The code is four symbols from a 29-symbol
+alphabet (A-Z without O, I, S, B and Z, plus 2-9), unique across every store,
+generated the first time a short label is printed for a variant, and never
+changed or reused; it is printed, so it behaves like the SKU. The short link is
+written entirely in uppercase inside the QR code so the encoder uses
+alphanumeric mode and the symbol stays at 25 modules; the route accepts any
+letter case. The short link resolves the variant and then does exactly what the
+normal link does. The normal link, `/<store>/<SKU>`, stays as it is and remains
+the only form on 2x1" and larger labels.
+
+The short form is a short path on the group subdomain, not the new short domain
+considered in the original decision. Evidence from the Aiyin printer at 203 dpi
+on 9 and 10 December 2026: on the 63x22 mm tag the normal link (33 modules at
+0.25 mm) and an uppercased normal link (29 modules at 0.375 mm, over the fold)
+did not scan with the USB scanner or a phone camera; a 25-module short link at
+0.375 mm with a white margin scanned with both and opened the link. On the 2x1"
+label the normal link (33 modules at 0.625 mm) scanned with both.
+
+Phase 5c checkout accepts both forms: a `/c/<code>` path resolves to the
+variant, and any other path or bare text is a SKU, exactly as today. The link
+resolves an active variant, not only a published one: a piece can be in the shop
+before its product is published online. From Phase 7, a published product's
+target is its storefront page and an unpublished product's target stays the
+store's WhatsApp, so a printed label never leads to a 404.

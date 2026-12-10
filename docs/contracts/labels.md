@@ -10,7 +10,7 @@ one updates this file and every consumer in the same pull request.
 
 | | |
 |---|---|
-| Route | `GET /<store>/<SKU>` at the site root, not under `/api/v1/`, with an optional trailing slash; the reserved `media`, `static`, `admin` and `api` names are not label stores, with or without a trailing slash. When `LABEL_HOST` is set, only that host serves label links (matching ignores case and port); a collected static file is served from the app on every host, every other path on it gets the friendly 404 page, and any other host never answers a label link; when empty there is no host restriction |
+| Route | `GET /<store>/<SKU>` at the site root, not under `/api/v1/`, with an optional trailing slash; the reserved `admin`, `api`, `c`, `media` and `static` names are never store slugs, with or without a trailing slash. When `LABEL_HOST` is set, only that host serves label links (matching ignores case and port); a collected static file is served from the app on every host, every other path on it gets the friendly 404 page, and any other host never answers a label link; when empty there is no host restriction. The short form is `labels.short-link` |
 | Store | The path segment is the store slug, matched in any case; only an active store answers |
 | SKU | The last path segment is the variant SKU, matched ignoring case |
 | Visible variant | The variant, its product and its category must be active, and the variant must belong to the store in the path |
@@ -26,7 +26,8 @@ one updates this file and every consumer in the same pull request.
 `RESERVED_ROOT_SEGMENTS` in `apps.shared.domain.store` is the one list of names the
 platform owns at the root. The label route's negative lookahead is built from it, and store
 slug validation rejects those names in any case, so a reserved name can never be a store
-slug and every store's label links reach this route.
+slug and every store's label links reach this route. It includes `c`, so no store can
+shadow the short route.
 
 ### Not-found page
 
@@ -49,7 +50,31 @@ The page is minimal, always carries `X-Robots-Tag: noindex` and a `robots` meta 
   both follow the same rule (`apps.shared.domain.whatsapp`).
 - `<store name>` is the current store name from the database.
 
+## labels.short-link
+
+**Owner:** Phase 4c
+
+The code's field, uniqueness, lifecycle and policy are `catalog.label-code`.
+
+| | |
+|---|---|
+| Route | `GET /c/<code>` at the site root, not under `/api/v1/`, with an optional trailing slash; `c` is reserved; the same host rules as `labels.label-redirect` |
+| Code | Matched ignoring case; the QR writes the whole link in uppercase |
+| Store | The code resolves the variant's own store; the path carries no store |
+| Visible variant | The same as the normal link: the variant, its product and its category are active. Publication is not required: a piece can be in the shop before its product is published online |
+| Target | The same target as the normal link, resolved for the variant's store |
+| Success | `302` |
+| Unknown code, inactive store, variant, product or category, missing number | `404` with the same friendly page as the normal link; no data leak |
+| Other methods | `405`; `GET` and `HEAD` accepted |
+
+Phase 5c checkout accepts both forms: a scanned `/c/<code>` path resolves to the
+variant; any other path or bare text is a SKU. The target for an unpublished
+product never leads to a 404; see Phase 7 below.
+
 ### Phase 7
 
-Phase 7 changes only the target template to the storefront product page. The route,
-`GET /<store>/<SKU>`, and the label link format never change (ADR-0035).
+Phase 7 changes only the target template. A published product's target is the
+storefront product page; an unpublished product's target stays the store's
+WhatsApp target, so a label printed while a product is hidden online never leads
+to a 404. The routes, `GET /<store>/<SKU>` and `GET /c/<code>`, and both label
+link forms never change (ADR-0035).

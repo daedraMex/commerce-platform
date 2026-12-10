@@ -47,14 +47,15 @@ rules each part.
 - web/storefront/: one Next.js + TypeScript app; the store and its theme are resolved by domain (later)
 - mobile/: Kotlin Multiplatform + Compose Multiplatform, Material 3 (later, ADR-0029)
 - packages/api-client/: TypeScript client generated from the OpenAPI schema
-- Deploy: backend on a VPS with Dokploy, storefront on Vercel
+- print-agent/: Python 3.12 + uv, Linux (Pop!_OS/Ubuntu), USB thermal printers; TSPL labels now, ESC/POS receipts later
+- Deploy: backend on a VPS with Dokploy, storefront on Vercel; the print agent runs on the shop computer
 - Tickets: GitHub Issues
 
 ## Conventions
 - All code in English: variables, functions, classes, files, database names,
   comments, error messages and commit messages.
 - Modular monolith. Each Django app in backend/apps/ is a module.
-- Modules with business rules (inventory, orders, payments, shipping, photos, agents)
+- Modules with business rules (inventory, orders, payments, shipping, photos, printing, agents)
   follow clean architecture:
   - domain/: pure Python, no Django, DRF or infrastructure imports
   - application/: one use case per file, dependencies injected as ports
@@ -65,6 +66,8 @@ rules each part.
   and the media URL builders `media_url` and `rendition_url` (ADR-0005).
 - Modules talk to each other only through services or ports; never write another
   module's models directly.
+- The print agent connects out to the backend; never expose the shop computer to inbound
+  connections. A print job names a printer role and never falls back to another printer.
 - DRF is a thin layer: serializers validate shape, use cases enforce rules.
   No ModelViewSet or ModelSerializer.save() in modules with business rules.
 - Authorization for important actions is enforced inside use cases through the
@@ -73,9 +76,17 @@ rules each part.
   never deleted.
 - A SKU never changes once created: it is printed on product labels. A product never
   changes its store or its category.
-- A product label's QR code encodes the label link https://q.berlekgroup.com/<store>/<SKU>
-  and never the product page URL; the platform redirects it (ADR-0035). That link format
-  never changes.
+- A product label's QR code encodes a label link that never changes: the normal form
+  https://q.berlekgroup.com/<store>/<SKU>, or the short form
+  https://q.berlekgroup.com/c/<code> on the 63x22 mm keychain tag. Neither form is the
+  product page URL; the platform redirects it (ADR-0035).
+- A label code is four symbols from the 29-symbol alphabet, unique across every store,
+  generated the first time a short label is printed, and never reused (ADR-0035).
+- Product labels never print a price (ADR-0038); the price is on the shelf sign and the link.
+- A pack of one product is a variant with the presentation option, and a mixed pack adds
+  MIX on one option; a pack of different products is a Bundle (ADR-0039).
+- A product is published for the online store separately from being active for in-person
+  sales; it cannot be published without a cover.
 - External providers (payments, shipping) sit behind a port, and the domain uses our own
   terms, never the provider's identifiers or formats; a record keeps the provider's id only
   as an external reference with the provider name. Which provider a store uses is a
@@ -122,6 +133,7 @@ rules each part.
 - pnpm generate:client                      # regenerate packages/api-client from openapi.json
 - cd backend && uv run python manage.py dump_openapi   # refresh packages/api-client/openapi.json
 - cd backend && uv run python manage.py flushexpiredtokens   # purge expired JWT blacklist rows
+- cd print-agent && uv run pytest            # print-agent tests; the GitHub Actions job that calls this is a human change
 
 ## Testing
 - Write the failing test first.
@@ -134,6 +146,8 @@ rules each part.
   backend/tests/architecture/, a protected path.
 - Celery tasks end to end through a real Redis broker and worker: backend/tests/broker/,
   marked `real_broker`, which the default run skips and CI runs in its own job.
+- Print agent: tests with a fake transport in `print-agent/tests/`, never a real USB
+  device in CI; a manual test label on the Aiyin before printing in bulk.
 - Store-scoped features need a test proving one store's data never appears in another.
 
 ## Safety
@@ -143,7 +157,8 @@ rules each part.
   approves or merges directly. As repository admin the owner may bypass the
   approval ruleset only to merge her own human pull requests, which GitHub does
   not let her approve; the required checks have no bypass (ADR-0032).
-- Never read, print or commit .env files, secrets, tokens or credentials.
+- Never read, print or commit .env files, secrets, tokens or credentials. The print
+  agent's config file holds per-store tokens and lives outside the repo.
 - Never run git push, destructive git commands or database drops without asking.
   Exception (night factory only, see ADR): may run `git push origin nf/<ticket-id>`
   to its own ticket branch. Never push to main or any other branch, never use

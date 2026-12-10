@@ -238,22 +238,31 @@ darlos de alta y corregirlos desde el celular, en el negocio.
 el celular, en una sola pasada y sin pasar por una hoja.
 **Entregables:** endpoints de staff con `catalog.manage` para crear y editar productos y variantes;
 página para celular en Quetzal: tienda, categoría, nombre, atributos y las opciones que define la
-categoría para armar las variantes, cada una con su SKU generado; al guardar, lleva directo al
-flujo de fotos de la 4b para cada variante y después a imprimir sus etiquetas: el staff pone
-cuántas piezas tiene de cada variante y sale una etiqueta por pieza con el QR del link de etiqueta
-(ADR-0035), nombre, variante y precio, en etiqueta de 2×1" o de llavero de 63×22 mm, en la
-impresora de etiquetas de producto (térmica de 203 dpi o más que habla TSPL, como la Zendio).
-También se reimprimen etiquetas desde la página del producto. **Visible en línea:** un producto
-nuevo empieza oculto en la tienda en línea, aunque ya está activo para vender en el local; el staff
-lo publica cuando quiere, uno o varios a la vez, y no se puede publicar sin foto principal. La API
-pública solo muestra los productos publicados. **Se puede editar:** nombre, descripción, atributos,
-precio de cada variante, agregar variantes, y desactivar una variante o un producto. **No se puede
-editar:** el SKU (va impreso en las etiquetas y nunca cambia una vez creado), la tienda del
-producto ni su categoría (un producto en la categoría equivocada se desactiva y se da de alta otra
-vez). Las variantes nunca se borran: se desactivan.
+categoría para armar las variantes (incluida la presentación de paquete y el valor Surtido), cada
+una con su SKU generado; al guardar, lleva directo al flujo de fotos de la 4b para cada variante y
+después a imprimir sus etiquetas: el staff pone cuántas piezas tiene de cada variante y sale una
+etiqueta por pieza con el QR de su link de etiqueta (ADR-0035), tienda, nombre, variante y SKU,
+nunca precio (ADR-0038). La pieza de una categoría de llavero usa el link corto `/c/<code>` en la
+tira de 63×22 mm; todo paquete y toda etiqueta de 2×1" usa el link normal. Se imprime con el agente
+de impresión local (ADR-0040), en una térmica de 203 dpi o más que habla TSPL, como la Zendio o la
+Aiyin; nunca con el diálogo del navegador. La impresión vive en el módulo `printing` y el agente
+`print-agent/`; el mismo agente imprimirá el ticket de venta de la 5c (ESC/POS) y la guía de la 6b
+(TSPL). También se reimprimen etiquetas desde la página del producto. **Paquetes:** un paquete de
+un solo producto (media docena, docena o surtido de una sola opción) es una variante con
+`presentation`/`MIX`, SKU, precio y stock propios (ADR-0039); el paquete de productos distintos es
+`Bundle` y llega en la fase 5. **Visible en línea:** un producto nuevo empieza oculto en la tienda
+en línea, aunque ya está activo para vender en el local; el staff lo publica cuando quiere, uno o
+varios a la vez, y no se puede publicar sin foto principal. La API pública solo muestra los
+productos publicados. La migración de esta fase publica solo los productos activos que ya tenían
+portada aprobada; los demás, incluida la muestra de la 6a, siguen ocultos. **Se puede editar:**
+nombre, descripción, atributos, precio de cada variante, agregar variantes, y desactivar una
+variante o un producto. **No se puede editar:** el SKU (va impreso en las etiquetas y nunca cambia
+una vez creado), la tienda del producto ni su categoría (un producto en la categoría equivocada se
+desactiva y se da de alta otra vez). Las variantes nunca se borran: se desactivan.
 **Criterio de salida:** desde el celular, un miembro del staff da de alta un producto de dos
-variantes, le toma foto a cada una, imprime una etiqueta que el escáner lee, corrige su precio, y
-al publicarlo el producto sale en la API pública con sus dos SKU.
+variantes, le toma foto a cada una, imprime una tira de llavero con link corto y una etiqueta 2×1
+con link normal que el escáner y el celular leen, corrige su precio, y al publicarlo el producto
+sale en la API pública con sus dos SKU.
 
 ### Fase 4d — Video del catálogo
 **Va en paralelo después de la 4c**, en su propio carril. El video sale con el storefront: la fase 7
@@ -274,25 +283,27 @@ en `docs/contracts/` (ADR-0031): la fase 6 y el carrito de la fase 7 dependen de
 empezar en cuanto esté escrito, sin esperar al resto de la fase.
 **Entregables:** módulos `inventory` y `orders` con clean architecture; `ReserveStock`, `PlaceOrder`,
 `CancelOrder`; historial de movimientos; copia de datos en cada `OrderItem`; skill propia
-`new-domain-module`. Los squishies se venden en caja cerrada y en pieza suelta, como variantes
-distintas con su propio SKU y su propio stock; un movimiento de "abrir caja" convierte una caja
-cerrada en N piezas sueltas (salida de 1 caja y entrada de N piezas en una sola operación
-registrada con su motivo), para que el stock nunca se descuadre.
+`new-domain-module`. Los squishies y los paquetes de llaveros se venden cerrados y en piezas, como
+variantes distintas con su propio SKU y su propio stock; un movimiento "Open box" convierte un
+paquete cerrado en N piezas (salida de 1 paquete y entrada de sus piezas en una sola operación
+registrada con su motivo), para que el stock nunca se descuadre. En un paquete MIX el reparto es
+entre las variantes de la opción mezclada.
 **Precios por volumen y canales:** cada variante puede tener precios por volumen (por ejemplo,
 1, 6 y 12 piezas) con un margen mínimo por pieza que se valida contra el costo y la comisión de
 cada canal. El mayoreo se vende sobre todo por canales directos (el agente de ventas de WhatsApp
 de la fase 10); el menudeo, por TikTok Shop y el storefront.
-**Paquetes:** la venta de paquetes es parte de esta fase; el staff los crea a mano con `Bundle`
-y `BundleItem`, porque los llaveros por docena y el kit de inicio son productos desde el primer
-día y no necesitan historial de ventas. Hay dos tipos. El paquete fijo siempre lleva los mismos
-componentes (el kit de inicio para revendedores y los sets de squishies). El paquete surtido
-lleva N piezas de un conjunto (las variantes de un producto o una colección) con reglas
-opcionales como un máximo por variante; se puede vender cuando el conjunto tiene stock
-suficiente bajo esas reglas. Al tomar el pedido el sistema elige la mezcla empezando por la
-variante con más stock, reserva y descuenta cada variante elegida, y el pedido lista las piezas
-exactas que hay que empacar (por ejemplo, 4 Tanjiro, 5 Nezuko y 3 Zenitsu). Una docena surtida
-de llaveros de Demon Slayer o 12 llaveros de Spider-Man mezclando los colores azul y rojo son
-paquetes surtidos.
+**Paquetes:** un paquete de un solo producto es una variante más del producto, con la opción
+`presentation` y, si mezcla, el valor `MIX` en una sola opción (ADR-0039); tiene SKU, precio y
+stock propios, y abrirlo es el movimiento "Open box" de esta fase (sale 1 paquete y entran sus
+piezas, repartidas entre las variantes de la opción mezclada). El paquete que mezcla productos
+distintos (el kit de inicio para revendedores, una caja con llaveros de varias series, los sets
+de squishies) es `Bundle`/`BundleItem`: el staff lo crea a mano, con componentes fijos o un
+conjunto de productos con reglas opcionales como un máximo por variante; se puede vender cuando
+el conjunto tiene stock suficiente bajo esas reglas. Al tomar el pedido de un `Bundle` surtido el
+sistema elige la mezcla empezando por la variante con más stock, reserva y descuenta cada
+variante elegida, y el pedido lista las piezas exactas que hay que empacar (por ejemplo, 4
+Tanjiro, 5 Nezuko y 3 Zenitsu). Una docena surtida de llaveros de Demon Slayer o 12 llaveros de
+Spider-Man mezclando azul y rojo son variantes MIX de un producto, no `Bundle`.
 **Canal de venta:** cada pedido guarda su canal: tienda en línea, local, TikTok Shop, marketplace o
 WhatsApp.
 **Stock inicial:** hasta esta fase el stock vive en una hoja `sku,cantidad` por tienda. La fase 5
@@ -314,9 +325,10 @@ variante devuelve 409, y la hoja de stock de una tienda queda importada como su 
   local y pago en efectivo (solo efectivo; Quetzal no conecta ninguna terminal), se descuenta el
   stock y se imprime el ticket.
 - Ticket de venta en la impresora térmica de tickets (OFICHIDO, rollo de 58 mm) con la tienda, la
-  fecha, los productos, el total, lo que pagó el cliente y el cambio. Se imprime con el diálogo
-  de impresión del navegador; antes de construir la venta se imprime un ticket de prueba para
-  confirmar el ancho del rollo y que se lea bien.
+  fecha, los productos, el total, lo que pagó el cliente y el cambio. Se imprime con el agente de
+  impresión local de la 4c (rol de ticket, ESC/POS), no con el diálogo del navegador; antes de
+  construir la venta se imprime un ticket de prueba para confirmar el ancho del rollo y que se
+  lea bien.
 - Conteo de stock: se escanea con el escáner USB o con la cámara del celular en el navegador y
   se registra el conteo como un movimiento de ajuste con su motivo.
 - Consulta de precio y stock: se escanea un SKU y Quetzal muestra su precio y su stock.
@@ -363,9 +375,9 @@ adaptador los traduce, y un envío guarda el id del proveedor solo como referenc
 nombre del proveedor (ADR-0034). Qué proveedor de envíos usa una tienda es un ajuste por tienda, así
 que reemplazar a Envíosperros es agregar un adaptador detrás de `ShippingProvider`, sin cambiar
 pedidos ni checkout. Hoy todas las tiendas usan la misma cuenta de Envíosperros, guardada como
-credencial de cada tienda (ADR-0020). La guía de 4×6" se imprime desde Quetzal en la Zendio
-Z-474, que se queda siempre con el rollo de 4×6" para los envíos; las etiquetas de producto van en
-su propia impresora (4c).
+credencial de cada tienda (ADR-0020). La guía de 4×6" se imprime desde Quetzal con el agente de
+impresión local, rol de guía (TSPL), en la Zendio Z-474, que se queda siempre con el rollo de 4×6"
+para los envíos; las etiquetas de producto van en su propia impresora (4c).
 **Criterio de salida:** un pedido en staging se cotiza, se genera y descarga su guía, y el precio
 mostrado incluye el recargo.
 
@@ -383,16 +395,18 @@ confirmación e historial; SEO; zoom solo en imágenes de al menos 1,200 px de a
 despliegue en Vercel (plan Pro) con previews. Usa el `packages/api-client` y la sesión con BFF
 (ADR-0027) que ya existen desde la 4b; el tema completo por tienda se decide en su
 /grill-with-docs. Cada tienda tiene su dominio y su tema, sin app nueva.
-**Link de etiqueta:** el QR de la etiqueta de producto ya lleva un link fijo,
-`https://q.berlekgroup.com/<tienda>/<SKU>` (ADR-0035), que la plataforma redirige a la página del
-producto. La URL pública de la página la decide esta fase y puede cambiar después, porque las
-etiquetas no la codifican: solo cambia la redirección. No hay etiqueta de anaquel.
+**Link de etiqueta:** el QR de la etiqueta de producto ya lleva un link fijo, en su forma normal
+`https://q.berlekgroup.com/<tienda>/<SKU>` o, en la tira de llavero, en su forma corta
+`https://q.berlekgroup.com/c/<code>` (ADR-0035), que la plataforma redirige al producto. La URL
+pública de la página la decide esta fase y puede cambiar después, porque las etiquetas no la
+codifican: solo cambia la redirección. Si el producto no está publicado, la redirección se queda
+en el WhatsApp de la tienda, nunca en un 404. No hay etiqueta de anaquel.
 **Cada tienda abre cuando está lista:** el storefront se construye para las cinco, y cada tienda
 abre al público en cuanto tiene su catálogo cargado, sus fotos y las funciones de la fase 5 que
 necesitan sus productos; las demás no la esperan. Solo `home` tiene imágenes del proveedor
 (ADR-0033): `kawaii`, `llaveros`, `anime` y `pamika` necesitan fotos propias de cada variante.
-`pamika` necesita "abrir caja" para los squishies; `llaveros` necesita los paquetes surtidos para las
-docenas.
+`pamika` necesita "Open box" para los squishies y los paquetes; `llaveros` necesita abrir paquete
+para las docenas MIX.
 **Líneas de producto:** las tiendas se dividen por público en cinco: `anime` (mercancía de
 anime: gorras, playeras y otros productos de anime), `kawaii` (papelería kawaii: portatarjetas
 de BTS, lomo cards, libretas, stickers y plumas; mercancía de K-pop, snacks y frazadas),
@@ -445,18 +459,18 @@ guardados en el pedido. Las tiendas abren en la fase 7; esta fase solo agrega lo
 - Los agentes también recomiendan paquetes de productos y escriben guiones de grabación
   (tomas, duración, gancho, texto en pantalla) al estilo de los videos de referencia; el
   staff graba los videos y los sube por Quetzal (fase 4d). Nada de video generado por IA.
-  La venta de paquetes fijos y surtidos ya existe desde la fase 5 (`Bundle` y `BundleItem`);
-  aquí los agentes solo los recomiendan. La lógica de recomendación se comparte con la fase 12
-  y se diseña una sola vez.
+  La venta de paquetes ya existe desde la fase 5: las variantes de paquete (incluidas las MIX)
+  y los `Bundle` de productos distintos; aquí los agentes solo los recomiendan. La lógica de
+  recomendación se comparte con la fase 12 y se diseña una sola vez.
 - Las recomendaciones aprenden a nivel de serie, colección y categoría, no por SKU, para
   seguir siendo válidas cuando cambian los modelos; una variante nueva hereda el historial de
   su serie (arranque en frío).
 - Las recomendaciones solo usan lo que hay en stock ahora; las variantes inactivas o sin stock
   nunca se proponen.
-- Los personajes nuevos se cargan como variantes del producto de su serie, así que los
-  paquetes surtidos (definidos por un conjunto) los incluyen solos y dejan caer los agotados
-  sin editar el paquete.
-- El agente marca los paquetes fijos cuyos componentes están agotados o inactivos para que el
+- Los personajes nuevos se cargan como variantes del producto de su serie, así que las
+  variantes MIX y los `Bundle` surtidos los incluyen solos y dejan caer los agotados sin
+  editar el paquete.
+- El agente marca los `Bundle` fijos cuyos componentes están agotados o inactivos para que el
   staff los actualice.
 - Menciones desde Ghosty Teams: agentes webhook que llegan a `/api/v1/ops/agents/invoke/`,
   con verificación de origen, permisos del usuario y tope de relevos entre agentes.
@@ -492,18 +506,20 @@ responde, la conversación pasa a ventas.
 ### Fase 12 — Paquetes sugeridos
 **Objetivo:** subir el ticket promedio recomendando combinaciones que ya se venden juntas.
 **Entregables:** análisis de canasta sobre `OrderItem` (pares frecuentes, margen, stock);
-agente `@paquetes` que nombra y describe y propone borradores sobre los `Bundle` y `BundleItem`
-que ya existen desde la fase 5, para aprobación. Esta fase solo recomienda paquetes; la venta
-de paquetes fijos y surtidos es de la fase 5. La lógica de recomendación se comparte con la
-fase 9 (guiones de video) y se diseña una sola vez. Ejemplos de recomendación: una docena
-surtida de llaveros o 12 llaveros de Spider-Man mezclando los colores azul y rojo.
+agente `@paquetes` que nombra y describe y propone borradores para aprobación: una variante de
+paquete MIX se da de alta en el catálogo y un `Bundle` se crea con `Bundle`/`BundleItem`, como
+ya existen desde la fase 5. Esta fase solo recomienda paquetes; la venta de paquetes (variantes
+MIX y `Bundle`) es de la fase 5. La lógica de recomendación se comparte con la fase 9 (guiones
+de video) y se diseña una sola vez. Ejemplos de recomendación: una docena MIX de llaveros o 12
+llaveros de Spider-Man mezclando azul y rojo (una variante MIX), y un kit de inicio con productos
+distintos (un `Bundle`).
 **Reglas de recomendación:** aprenden a nivel de serie, colección y categoría, no por SKU, para
 seguir siendo válidas cuando cambian los modelos; una variante nueva hereda el historial de su
 serie (arranque en frío). Solo usan lo que hay en stock ahora; las variantes inactivas o sin
-stock nunca se proponen. Los personajes nuevos se cargan como variantes del producto de su
-serie, así que los paquetes surtidos (definidos por un conjunto) los incluyen solos y dejan
-caer los agotados sin editar el paquete. El agente marca los paquetes fijos cuyos componentes
-están agotados o inactivos para que el staff los actualice.
+stock nunca se proponen. Los personajes nuevos se cargan como variantes de su producto de su
+serie, así que las variantes MIX y los `Bundle` surtidos los incluyen solos y dejan caer los
+agotados sin editar el paquete. El agente marca los `Bundle` fijos cuyos componentes están
+agotados o inactivos para que el staff los actualice.
 **Criterio de salida:** la sugerencia semanal propone un paquete, lo apruebas y se puede vender
 con el flujo de la fase 5.
 **Requisito:** al menos unos meses de historial de ventas.
@@ -519,9 +535,10 @@ revisión de seguridad; prueba de restauración de respaldos.
 **Objetivo:** que el cliente escanee un producto y lo guarde.
 **Entregables:** app en Kotlin Multiplatform con Compose Multiplatform y Material 3 (Android e
 iOS, ADR-0029), con el tema de cada tienda generado desde su `accent_color`; cliente Kotlin generado
-desde el esquema OpenAPI; escaneo de QR: la etiqueta de producto lleva el link de etiqueta
-(ADR-0035), que abre el producto en la app con enlaces universales, o en la web si no está
-instalada; favoritos sincronizados con la web; login con JWT; publicación en Google Play y App Store.
+desde el esquema OpenAPI; escaneo de QR: la etiqueta de producto lleva el link de etiqueta en su
+forma normal o corta (ADR-0035), que abre el producto en la app con enlaces universales, o en la
+web si no está instalada; favoritos sincronizados con la web; login con JWT; publicación en Google
+Play y App Store.
 **Criterio de salida:** escaneas la etiqueta de un producto y se abre en la app con su precio actual.
 
 ---
@@ -538,7 +555,7 @@ instalada; favoritos sincronizados con la web; login con JWT; publicación en Go
 | Catálogo de `kawaii`, `llaveros` y `anime` con el script de categorías y las hojas de cada tienda | Ya; entra a producción en la fase 6a |
 | Fotos de producto con el celular, guardadas por tienda | Ya; se suben desde Quetzal cuando exista la fase 6a |
 | Stock en una hoja `sku,cantidad` por tienda | Hasta la fase 5, que la importa como stock inicial |
-| Etiquetas de producto con el script fuera de la plataforma, ya con el link de etiqueta (ADR-0035) | Hasta la fase 5c, que las imprime desde Quetzal |
+| Etiquetas de producto con el script fuera de la plataforma, ya con el link normal de etiqueta (ADR-0035) | Hasta la fase 5c, que las imprime desde Quetzal |
 | Redirección temporal de `q.berlekgroup.com` desde el hosting de `berlekgroup.com` a TikTok Shop o WhatsApp | Desde que se imprime la primera etiqueta con link hasta la fase 6a |
 | Pantalla de tinta electrónica (TRMNL BYOS) con las ventas del día por canal | Después de la fase 5c, que publica el endpoint |
 | Segunda impresora de etiquetas solo para guías de envío | Cuando haya tantos envíos al día que cambiar de rollo estorbe |

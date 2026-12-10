@@ -36,8 +36,10 @@ Celery with Redis, PostgreSQL 16. Every API route is under `/api/v1/` (`config/a
 | `health` | plain Django | liveness and readiness (ADR-0017) |
 | `shared` | shared kernel | domain errors, `StoreReference`, the ports `StoreResolver`, `Authorizer`, `FeatureFlags`; the `X-Store` middleware |
 
-Inventory, orders, payments and agents are planned modules with business rules
-(ROADMAP.md, phases 5, 6, 9 and later); they will follow clean architecture.
+Inventory, orders, payments, printing and agents are planned modules with business rules
+(ROADMAP.md, phases 5, 6, 9 and later; printing is Phase 4c, ADR-0040); they will follow
+clean architecture. The printing module's print agent runs on the shop computer, outside
+the VPS, and connects out to the backend.
 
 ### Layers in a module with business rules
 
@@ -114,11 +116,13 @@ shared UI lives in `src/components/` (atoms to templates).
 A contract between modules has one owner and one written source in
 `docs/contracts/<module>.md` (ADR-0031); `docs/contracts/photos.md` holds the processing task,
 the processing queue, the catalog port and the submission states,
-`docs/contracts/catalog.md` holds the catalog definition file, the import manifest,
-`load_catalog_schema` and `verify_catalog_import`, and
-`docs/contracts/labels.md` holds the frozen label redirect route. A ticket names the
-sections it touches, and the factory never runs two tickets that change the same section
-at once.
+`docs/contracts/catalog.md` holds the catalog definition file, the label format, the
+presentation/MIX schema, the label code field, publication, the import manifest,
+`load_catalog_schema` and `verify_catalog_import`,
+`docs/contracts/labels.md` holds the frozen label routes, the label code and the short
+link, and `docs/contracts/printing.md` holds the print job, the agent API, the token, the
+renderer and the printer roles. A ticket names the sections it touches, and the factory
+never runs two tickets that change the same section at once.
 
 ## Night factory
 

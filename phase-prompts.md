@@ -328,7 +328,8 @@ Goal: run the API, the worker, the beat and Quetzal in staging and production.
 Runs right after Phase 6a. Today products only enter through import_catalog.
 
 ```
-Phase 4c of commerce-platform. Read AGENTS.md, GLOSSARY.md, ADR-0024 and ADR-0026.
+Phase 4c of commerce-platform. Read AGENTS.md, GLOSSARY.md, ADR-0024, ADR-0026, ADR-0035,
+ADR-0038, ADR-0039 and ADR-0040.
 
 Goal: staff create a product with its variants, its photos and its labels from their
 phone, in one pass and without a sheet.
@@ -336,16 +337,23 @@ phone, in one pass and without a sheet.
 - Staff endpoints guarded by catalog.manage through the Authorizer to create and edit
   products and variants, using the catalog services and rules (catalog is a CRUD module).
 - A phone-first Quetzal page: store, category, name, attributes, and the options the
-  category defines to build the variants, each with its generated SKU. Saving goes
-  straight to the Phase 4b photo flow for each variant, then to printing its labels: staff
-  enter how many pieces of each variant they hold and get one label per piece with the
-  label link QR code (ADR-0035), name, variant and price, on 2x1" labels or 63x22 mm
-  keychain tags, on the product label printer (a 203 dpi or better thermal printer that
-  speaks TSPL, like the Zendio). Labels can be reprinted from the product page.
+  category defines to build the variants, including a pack's presentation and a mixed
+  pack's MIX value, each with its generated SKU. Saving goes straight to the Phase 4b
+  photo flow for each variant, then to printing its labels: staff enter how many pieces of
+  each variant they hold and get one label per piece with its label link QR code
+  (ADR-0035), store, name, variant and SKU, never a price (ADR-0038). A keychain piece
+  uses the short link on the 63x22 mm tag; every pack and every 2x1" label uses the normal
+  link. Printing goes through the printing module and the local print agent (ADR-0040), a
+  203 dpi or better TSPL printer such as the Zendio or the Aiyin; never the browser print
+  dialog. Labels can be reprinted from the product page.
+- Packs: a pack of one product (half dozen, dozen, or a mixed value of one option) is a
+  variant with its own SKU, price and stock (ADR-0039); a pack of different products is a
+  Bundle and arrives in Phase 5.
 - Visible online: a new product starts hidden from the online store, while already active
   for in-person sales. Staff publish it when they choose, one or several at once; a
   product without a main photo cannot be published. The public API shows only published
-  products.
+  products. The 4c data migration publishes only active products that already have an
+  approved cover; every other product, including the Phase 6a sample, stays hidden.
 - Editable: name, description, attributes, each variant's price, adding variants, and
   deactivating a variant or a product.
 - Never editable: the SKU (it is printed on labels and never changes once created), the
@@ -353,7 +361,7 @@ phone, in one pass and without a sheet.
   entered again in the right one. Variants are never deleted, only deactivated.
 ```
 
-**Done when:** from a phone, a staff member creates a product with two variants, photographs each one, prints a label the scanner reads, corrects a price, and once published the product appears in the public API with its two SKUs.
+**Done when:** from a phone, a staff member creates a product with two variants, photographs each one, prints a keychain tag with the short link and a 2x1 label with the normal link that the scanner and a phone read, corrects a price, and once published the product appears in the public API with its two SKUs.
 
 ---
 
@@ -403,10 +411,11 @@ apps/inventory
   later as a data change. A transfer between stores is an outbound and an inbound
   movement with reason=transfer. Reservation must lock the row (select_for_update)
   to avoid overselling under concurrency.
-- Squishies sell both as sealed boxes and as loose pieces: separate variants, each
-  with its own SKU and stock. Add an "open box" stock movement that converts one
-  sealed box into N loose pieces (outbound 1 box, inbound N pieces) as one recorded
-  operation with its reason, so stock never drifts.
+- Squishies and keychain packs sell both sealed and as loose pieces: separate variants,
+  each with its own SKU and stock. Add an "Open box" stock movement that converts one
+  sealed pack into N loose pieces (outbound 1 pack, inbound N pieces) as one recorded
+  operation with its reason, so stock never drifts. A mixed pack distributes its pieces
+  across the variants of the mixed option.
 - Exposed to other modules through a StockService port.
 
 apps/orders
@@ -425,15 +434,18 @@ apps/orders
   with a minimum margin per piece checked against the variant's cost and each channel's
   commission. Wholesale is sold mainly through direct channels (the WhatsApp sales agent,
   ROADMAP Phase 10); retail through TikTok Shop and the storefront.
-- Selling bundles is part of this phase: staff create them by hand with Bundle and
-  BundleItem. Keychain dozens and the starter kit are products from day one and need no
-  sales history. There are two bundle kinds. A fixed bundle always has the same components
-  (the starter kit for resellers and the squishy sets). An assorted bundle is N pieces drawn
-  from a pool (the variants of one product or a collection) with optional rules such as a
+- Selling packs is part of this phase. A pack of one product is a variant of that product
+  with the presentation option and, when it mixes values of one option, the MIX value
+  (ADR-0039); it has its own SKU, price and stock, and opening it is an Open box movement.
+  A pack that mixes different products (the starter kit, a box of keychains from several
+  series, the squishy sets) is a Bundle: staff create it by hand with Bundle and
+  BundleItem. A fixed bundle always has the same components; an assorted bundle draws N
+  pieces from a pool of different products (a collection) with optional rules such as a
   maximum per variant; it is sellable when the pool has enough stock under those rules. At
   order time the system picks the mix highest stock first, reserves and decrements each
   chosen variant, and the order lists the exact pieces to pack (for example 4 Tanjiro,
-  5 Nezuko and 3 Zenitsu).
+  5 Nezuko and 3 Zenitsu). A dozen of mixed Demon Slayer characters or 12 Spider-Man
+  keychains mixing blue and red are MIX variants of one product, not Bundles.
 - Map OutOfStock and InvalidTransition to 409 in the domain exception handler.
 
 Analytics readiness (issue #1, analytics): later reports read orders directly, so from
@@ -484,8 +496,9 @@ Goal: sell at the shop counter and keep stock with the same system as the online
   in_person and a cash payment (cash only; Quetzal connects to no card terminal),
   decrements stock through the orders and inventory modules, and prints the sales receipt.
 - Sales receipt on the receipt printer (OFICHIDO, 58 mm roll): store, date, items, total,
-  amount paid and change. Printed through the browser print dialog. Before building the
-  sale, print a test receipt to confirm the roll width and that it reads well.
+  amount paid and change. Printed with the local print agent (receipt role, ESC/POS), not
+  the browser print dialog. Before building the sale, print a test receipt to confirm the
+  roll width and that it reads well.
 - Stock count: scan with the USB scanner or the phone camera in the browser and record the
   count as an adjustment stock movement with its reason.
 - Price lookup: scan a SKU and see its price and stock.
@@ -582,8 +595,8 @@ Goal: quote and ship every non-TikTok order through Envíosperros.
 - A per-shipment drop-off surcharge, a per-store setting (10 MXN for home today), added
   to the quote shown to the customer, never to a variant's cost.
 - Variant weight and package dimensions become required to quote.
-- The 4x6" shipping label prints from Quetzal on the Phase 5c label printer, with a 4x6"
-  roll.
+- The 4x6" shipping label prints from Quetzal with the local print agent (shipping-label
+  role, TSPL) on the Phase 5c label printer, with a 4x6" roll.
 ```
 
 **Done when:** a staging order gets a quote, a label is created and downloaded, and the price shown includes the surcharge.
@@ -615,13 +628,16 @@ Goal: the five stores, home, kawaii, llaveros, anime and pamika, live at their o
   variants show as sold out and cannot be added to the cart.
 - Product detail shows the public video URL returned by the API since Phase 4d, with
   playback controls and a poster image.
-- Product labels already carry a fixed label link, https://q.berlekgroup.com/<store>/<SKU>
-  (ADR-0035), which the platform redirects to the product page. Decide the public product
-  page URL here; it can change later, because labels never encode it.
+- Product labels already carry a fixed label link, in its normal form
+  https://q.berlekgroup.com/<store>/<SKU> or, on the keychain tag, its short form
+  https://q.berlekgroup.com/c/<code> (ADR-0035), which the platform redirects to the
+  product page. Decide the public product page URL here; it can change later, because
+  labels never encode it. An unpublished product's target stays the store's WhatsApp,
+  never a 404.
 - Each store opens to the public when it is ready: its catalog loaded, its own photos
   (only home has supplier images, ADR-0033; kawaii, llaveros, anime and pamika need our
-  own photo of every variant), and the Phase 5 features its products need (open box for
-  the squishies in pamika, assorted bundles for the keychain dozens in llaveros). The other
+  own photo of every variant), and the Phase 5 features its products need (Open box for
+  the squishies in pamika, mixed packs (MIX) for the keychain dozens in llaveros). The other
   stores never wait for it.
 - Product lines: stores are split by audience into five: `anime` (anime merchandise:
   caps, t-shirts and other anime products), `kawaii` (kawaii stationery: BTS holders,
@@ -718,18 +734,19 @@ Goal: scheduled, validated and approved social media posts.
   - Every LLM call recorded in AgentRun (model, prompt_version, tokens, latency, status).
   - Video script use case: recommends product bundles and writes recording scripts
     (shots, duration, hook, on-screen text) in the style of the reference videos. The
-    staff records the videos and uploads them through Quetzal (Phase 4d); there is no
-    AI-generated video. Selling fixed and assorted bundles is already part of Phase 5
-    (Bundle and BundleItem); here the agents only recommend them. The bundle
-    recommendation logic is shared with Phase 12 (suggested bundles); design it once.
+  staff records the videos and uploads them through Quetzal (Phase 4d); there is no
+  AI-generated video. Selling packs is already part of Phase 5: same-product packs
+  (including MIX) are variants, cross-product packs are Bundle and BundleItem; here the
+  agents only recommend them. The pack recommendation logic is shared with Phase 12
+  (suggested packs); design it once.
   - Bundle recommendations learn at the series, collection and category level, not per
     SKU, so they stay valid when models change; a new variant inherits its series' history
     (cold start).
   - Recommendations only use what is in stock now; inactive or out-of-stock variants are
     never proposed.
-  - New characters are loaded as variants of their series product, so assorted bundles
-    (defined by a pool) include them automatically and drop exhausted ones without editing
-    the bundle.
+  - New characters are loaded as variants of their series product, so MIX packs and
+    assorted Bundles (defined by a pool) include them automatically and drop exhausted
+    ones without editing the bundle.
   - The agent flags fixed bundles whose components are out of stock or inactive, so staff
     can update them.
 - Celery Beat creates posts from schedules; rejected posts regenerate at most twice,
@@ -777,8 +794,9 @@ Goal: a customer app for every store.
   codebase for Android and iOS (ADR-0029). Each store's color scheme is generated
   from its accent_color as the seed color. A Kotlin client is generated from
   packages/api-client/openapi.json; the TypeScript packages/api-client is not used.
-- QR scanning: product labels carry the label link https://q.berlekgroup.com/<store>/<SKU>
-  (ADR-0035). Universal links (iOS) and app links (Android) on that host open the product
+- QR scanning: product labels carry the label link in its normal or short form
+  (https://q.berlekgroup.com/<store>/<SKU> or https://q.berlekgroup.com/c/<code>,
+  ADR-0035). Universal links (iOS) and app links (Android) on that host open the product
   in the app when installed and on the web otherwise. Prices are always fetched live.
 - Favorites: Favorite model (user, product, unique) in the backend, endpoints to add,
   remove and list; visible on web and mobile.
@@ -798,17 +816,20 @@ Phase 12 of commerce-platform. Read AGENTS.md and GLOSSARY.md.
 
 Goal: raise the average ticket by recommending combinations that already sell together.
 - Basket analysis over OrderItem (frequent pairs, margin, stock).
-- `@paquetes` agent that names and describes bundles and proposes drafts for approval on the
-  Bundle and BundleItem that already exist from Phase 5. This phase only recommends bundles;
-  selling fixed and assorted bundles belongs to Phase 5. Bundle recommendation is shared with
-  Phase 9 (video scripts) and designed once. Examples: an assorted dozen of keychains or 12
-  Spider-Man keychains mixing the blue and red colors.
+- `@paquetes` agent that names and describes packs and proposes drafts for approval: a MIX
+  pack variant is entered in the catalog, and a Bundle is created with the Bundle and
+  BundleItem that already exist from Phase 5. This phase only recommends packs; selling packs
+  (MIX variants and Bundles) belongs to Phase 5. Pack recommendation is shared with Phase 9
+  (video scripts) and designed once. Examples: a MIX dozen of keychains or 12 Spider-Man
+  keychains mixing the blue and red colors (a MIX variant), and a starter kit of different
+  products (a Bundle).
 - Recommendations learn at the series, collection and category level, not per SKU, so they
   stay valid when models change; a new variant inherits its series' history (cold start).
 - Recommendations only use what is in stock now; inactive or out-of-stock variants are never
   proposed.
-- New characters are loaded as variants of their series product, so assorted bundles (defined
-  by a pool) include them automatically and drop exhausted ones without editing the bundle.
+- New characters are loaded as variants of their series product, so MIX packs and assorted
+  Bundles (defined by a pool) include them automatically and drop exhausted ones without
+  editing the bundle.
 - The agent flags fixed bundles whose components are out of stock or inactive, so staff can
   update them.
 ```
