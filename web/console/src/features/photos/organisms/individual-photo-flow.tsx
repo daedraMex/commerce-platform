@@ -57,6 +57,7 @@ import { ProductCarouselPanel } from "./product-carousel-panel";
 type IndividualPhotoFlowProps = {
   store: string;
   productId: number;
+  variantId?: number | null;
 };
 
 type PhotoStage = "capture" | "edit" | "status";
@@ -114,6 +115,7 @@ function toPixelCrop(value: unknown): PixelCrop | null {
 export function IndividualPhotoFlow({
   store,
   productId,
+  variantId = null,
 }: IndividualPhotoFlowProps) {
   const t = useTranslations("Photos");
   const queryClient = useQueryClient();
@@ -278,6 +280,7 @@ export function IndividualPhotoFlow({
           file,
           kind: shape,
           targetProductId: productId,
+          photographedVariantId: variantId,
           idempotencyKey: key.key,
           lightCorrection,
           corners: shape === "rectangle" ? corners : undefined,

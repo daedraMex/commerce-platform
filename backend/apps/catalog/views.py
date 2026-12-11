@@ -1,3 +1,5 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import (
     Case,
     Exists,
@@ -9,9 +11,11 @@ from django.db.models import (
     When,
 )
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema
-from rest_framework import generics
+from rest_framework import generics, status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.catalog.models import (
     Category,
@@ -27,9 +31,20 @@ from apps.catalog.serializers import (
     CollectionSummarySerializer,
     ProductDetailSerializer,
     ProductSerializer,
+    StaffCategorySerializer,
+    StaffProductCreateSerializer,
     StaffProductDetailSerializer,
     StaffProductSerializer,
+    StaffProductUpdateSerializer,
+    StaffVariantInputSerializer,
     VariantLookupSerializer,
+)
+from apps.catalog.staff import (
+    add_variant,
+    create_product,
+    deactivate_variant,
+    update_product,
+    update_variant_prices,
 )
 from apps.shared.interfaces.views import StoreScopedMixin
 from config.schema import problem_response
@@ -487,9 +502,36 @@ STAFF_PRODUCT_DETAIL_EXAMPLE = OpenApiExample(
     "Staff product detail",
     value={
         **STAFF_PRODUCT_PAGE_EXAMPLE.value,
+        "description": "Sublimated flannel blanket.",
+        "attributes": [
+            {
+                "code": "material",
+                "label": "Material",
+                "type": "text",
+                "value": "Flannel premier",
+            }
+        ],
         "variants": [
-            {"sku": "FRZ-00001-IND", "price": "399.00"},
-            {"sku": "FRZ-00001-MAT", "price": "499.00"},
+            {
+                "id": 31,
+                "sku": "FRZ-00001-IND",
+                "option_values": {"size": "IND"},
+                "options": PRODUCT_EXAMPLE["variants"][0]["options"],
+                "price": "399.00",
+                "compare_at_price": None,
+                "cost": "200.00",
+                "is_active": True,
+            },
+            {
+                "id": 32,
+                "sku": "FRZ-00001-MAT",
+                "option_values": {"size": "MAT"},
+                "options": PRODUCT_EXAMPLE["variants"][0]["options"],
+                "price": "499.00",
+                "compare_at_price": "699.00",
+                "cost": "200.00",
+                "is_active": True,
+            },
         ],
     },
     response_only=True,
@@ -549,6 +591,106 @@ STAFF_PRODUCT_ERRORS = {
     ),
 }
 
+STAFF_WRITE_ERRORS = {
+    **problem_response(
+        400,
+        ("store_header_missing", "The X-Store header is required."),
+        ("store_header_invalid", "The X-Store header is not a valid store slug."),
+        ("store_not_found", "No active store matches the X-Store header."),
+        ("validation_error", "Validation failed."),
+    ),
+    **problem_response(
+        401,
+        ("not_authenticated", "Authentication credentials were not provided."),
+        ("token_invalid", "Given token not valid for any token type"),
+    ),
+    **problem_response(
+        403,
+        ("permission_denied", CanManageCatalog.message),
+    ),
+}
+
+STAFF_CATEGORY_EXAMPLE = {
+    "name": "Llavero Demon Slayer",
+    "slug": "llavero-demon-slayer",
+    "sku_code": "LDS",
+    "shape": "contour",
+    "options": [
+        {
+            "code": "presentation",
+            "label": "Presentation",
+            "values": [
+                {"code": "PZA", "label": "Piece", "pieces": 1},
+                {"code": "MDC", "label": "Half dozen", "pieces": 6},
+            ],
+        },
+        {
+            "code": "character",
+            "label": "Character",
+            "values": [
+                {"code": "TANJIRO", "label": "Tanjiro"},
+                {"code": "MIX", "label": "Assorted"},
+            ],
+        },
+    ],
+    "attributes": [
+        {
+            "code": "material",
+            "label": "Material",
+            "type": "text",
+            "choices": [],
+            "required": True,
+        }
+    ],
+}
+
+STAFF_CATEGORY_PAGE_EXAMPLE = OpenApiExample(
+    "Keychain category",
+    value=[STAFF_CATEGORY_EXAMPLE],
+    response_only=True,
+)
+
+
+@extend_schema(
+    parameters=[STORE_HEADER_PARAMETER],
+    responses={
+        200: OpenApiResponse(
+            response=StaffCategorySerializer(many=True),
+            description=(
+                "The store's active categories with the option values, pieces and attributes "
+                "the product entry screen needs."
+            ),
+            examples=[STAFF_CATEGORY_PAGE_EXAMPLE],
+        ),
+        **STAFF_PRODUCT_ERRORS,
+    },
+)
+class StaffCategoryListView(StoreScopedMixin, generics.ListAPIView):
+    store_permission_classes = [CanManageCatalog]
+    pagination_class = None
+    serializer_class = StaffCategorySerializer
+    queryset = Category.objects.none()
+
+    def get_queryset(self):
+        return Category.objects.filter(
+            store_id=self.request.store.id,
+            is_active=True,
+        ).order_by("name")
+
+
+def _staff_detail(product):
+    return StaffProductDetailSerializer(_staff_product_query(product.store_id, product.pk)).data
+
+
+def _staff_product_query(store_id, product_id, *, include_inactive=True):
+    return staff_products(store_id, include_inactive=include_inactive).filter(pk=product_id).first()
+
+
+def _staff_validation_error(error):
+    if hasattr(error, "message_dict"):
+        return ValidationError(error.message_dict)
+    return ValidationError(error.messages)
+
 
 @extend_schema(
     parameters=[
@@ -570,7 +712,7 @@ STAFF_PRODUCT_ERRORS = {
         **STAFF_PRODUCT_ERRORS,
     },
 )
-class StaffProductListView(StoreScopedMixin, generics.ListAPIView):
+class StaffProductListView(StoreScopedMixin, generics.ListCreateAPIView):
     store_permission_classes = [CanManageCatalog]
     serializer_class = StaffProductSerializer
     queryset = Product.objects.none()
@@ -601,6 +743,28 @@ class StaffProductListView(StoreScopedMixin, generics.ListAPIView):
                 raise ValidationError({"needs_main_image": ["Use true or false."]})
 
         return queryset.order_by("name", "id")
+
+    @extend_schema(
+        request=StaffProductCreateSerializer,
+        responses={
+            201: OpenApiResponse(
+                response=StaffProductDetailSerializer,
+                description=(
+                    "The created product with its generated variant SKUs, ready for its photos."
+                ),
+                examples=[STAFF_PRODUCT_DETAIL_EXAMPLE],
+            ),
+            **STAFF_WRITE_ERRORS,
+        },
+    )
+    def post(self, request, *args, **kwargs):
+        serializer = StaffProductCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            product = create_product(request.store, **serializer.validated_data)
+        except DjangoValidationError as error:
+            raise _staff_validation_error(error) from error
+        return Response(_staff_detail(product), status=status.HTTP_201_CREATED)
 
 
 @extend_schema(
@@ -637,3 +801,101 @@ class StaffProductDetailView(StoreScopedMixin, generics.RetrieveAPIView):
         if product is None:
             raise NotFound("No product matches this id in this store.")
         return product
+
+    def _editable_product(self):
+        product = (
+            staff_products(self.request.store.id, include_inactive=True)
+            .filter(pk=self.kwargs["pk"])
+            .first()
+        )
+        if product is None:
+            raise NotFound("No product matches this id in this store.")
+        return product
+
+    @extend_schema(
+        request=StaffProductUpdateSerializer,
+        responses={
+            200: OpenApiResponse(
+                response=StaffProductDetailSerializer,
+                description="The edited product with its active variants and generated SKUs.",
+                examples=[STAFF_PRODUCT_DETAIL_EXAMPLE],
+            ),
+            **STAFF_WRITE_ERRORS,
+            **problem_response(404, ("not_found", "No product matches this id in this store.")),
+        },
+    )
+    def patch(self, request, *args, **kwargs):
+        product = self._editable_product()
+        serializer = StaffProductUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        variants = data.pop("variants", None)
+        try:
+            with transaction.atomic():
+                update_product(self.request.store, product, **data)
+                if variants is not None:
+                    update_variant_prices(self.request.store, product, variants)
+        except DjangoValidationError as error:
+            raise _staff_validation_error(error) from error
+        return Response(_staff_detail(product))
+
+
+class StaffProductVariantView(StoreScopedMixin, APIView):
+    store_permission_classes = [CanManageCatalog]
+
+    def _editable_product(self, pk):
+        product = staff_products(self.request.store.id, include_inactive=True).filter(pk=pk).first()
+        if product is None:
+            raise NotFound("No product matches this id in this store.")
+        return product
+
+    @extend_schema(
+        request=StaffVariantInputSerializer,
+        responses={
+            201: OpenApiResponse(
+                response=StaffProductDetailSerializer,
+                description="The product with the added variant and its generated SKU.",
+                examples=[STAFF_PRODUCT_DETAIL_EXAMPLE],
+            ),
+            **STAFF_WRITE_ERRORS,
+            **problem_response(404, ("not_found", "No product matches this id in this store.")),
+        },
+    )
+    def post(self, request, pk, **kwargs):
+        product = self._editable_product(pk)
+        serializer = StaffVariantInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            add_variant(self.request.store, product, serializer.validated_data)
+        except DjangoValidationError as error:
+            raise _staff_validation_error(error) from error
+        return Response(_staff_detail(product), status=status.HTTP_201_CREATED)
+
+
+class StaffProductVariantDeactivateView(StoreScopedMixin, APIView):
+    store_permission_classes = [CanManageCatalog]
+
+    @extend_schema(
+        request=None,
+        responses={
+            200: OpenApiResponse(
+                response=StaffProductDetailSerializer,
+                description="The product without the deactivated variant in its active list.",
+                examples=[STAFF_PRODUCT_DETAIL_EXAMPLE],
+            ),
+            **STAFF_WRITE_ERRORS,
+            **problem_response(
+                404,
+                ("not_found", "No product or variant matches this id in this store."),
+            ),
+        },
+    )
+    def post(self, request, pk, variant_id, **kwargs):
+        product = staff_products(self.request.store.id, include_inactive=True).filter(pk=pk).first()
+        if product is None:
+            raise NotFound("No product matches this id in this store.")
+        try:
+            deactivate_variant(self.request.store, product, variant_id)
+        except DjangoValidationError as error:
+            raise _staff_validation_error(error) from error
+        return Response(_staff_detail(product))

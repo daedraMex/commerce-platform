@@ -446,10 +446,16 @@ def test_staff_product_detail_returns_the_product_and_its_active_variants(
     body = detail.json()
     assert body["is_active"] is True
     assert body["main_image"]["url"] == "https://media.example.com/stores/1/media/main.jpg"
-    assert body["variants"] == [
-        {"sku": "FRZ-00001-IND", "price": "399.00"},
-        {"sku": "FRZ-00001-MAT", "price": "499.00"},
+    assert body["description"] == ""
+    assert body["attributes"] == []
+    assert [
+        (variant["sku"], variant["price"], variant["option_values"], variant["is_active"])
+        for variant in body["variants"]
+    ] == [
+        ("FRZ-00001-IND", "399.00", {"size": "IND"}, True),
+        ("FRZ-00001-MAT", "499.00", {"size": "MAT"}, True),
     ]
+    assert all(variant["id"] for variant in body["variants"])
 
 
 def test_staff_product_detail_returns_an_inactive_product_when_asked(client, home, user):

@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { keepPreviousData } from "@tanstack/react-query";
-import { ImageOff } from "lucide-react";
+import { ImageOff, Plus } from "lucide-react";
 
 import { useApiV1StaffProductsList } from "@commerce-platform/api-client";
 
@@ -40,11 +40,19 @@ export function ProductsList({ store }: ProductsListProps) {
 
   return (
     <main data-store={store} className="mx-auto w-full max-w-md p-3 sm:p-4">
-      <div className="mb-3">
-        <h2 className="text-xl font-semibold tracking-tight">
-          {t("heading")}
-        </h2>
-        <p className="text-sm text-foreground/60">{t("subtitle")}</p>
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">
+            {t("heading")}
+          </h2>
+          <p className="text-sm text-foreground/60">{t("subtitle")}</p>
+        </div>
+        <Button size="sm" asChild>
+          <Link href={`${storeHref(store, "products")}/new`}>
+            <Plus aria-hidden="true" className="size-4" />
+            {t("newProduct")}
+          </Link>
+        </Button>
       </div>
 
       {products.isPending ? (
