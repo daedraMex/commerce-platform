@@ -165,10 +165,11 @@ movement.
 `ProductVariant.label_code` is the **label code** (GLOSSARY.md): exactly four
 symbols from the 29-symbol alphabet, stored uppercase, unique across every store
 ignoring case, never changed and never reused. It is generated lazily and
-idempotently the first time a short label is requested, and only for a piece
-variant of a `keychain_tag` category; the printing module enforces that policy.
-The field is never exposed by the public catalog API. The route that uses it is
-`labels.short-link`.
+idempotently by `CatalogService.ensure_label_code` the first time a keychain-tag
+piece's short label is requested, under a row lock and a case-insensitive global
+uniqueness constraint. Only a piece variant of a `keychain_tag` category may get
+one; a pack variant and a `standard_2x1` piece are refused. The field is never
+exposed by the public catalog API. The route that uses it is `labels.short-link`.
 
 ## catalog.published
 

@@ -58,7 +58,7 @@ The code's field, uniqueness, lifecycle and policy are `catalog.label-code`.
 
 | | |
 |---|---|
-| Route | `GET /c/<code>` at the site root, not under `/api/v1/`, with an optional trailing slash; `c` is reserved; the same host rules as `labels.label-redirect` |
+| Route | `GET /c/<code>` at the site root, not under `/api/v1/`, with an optional trailing slash; the `c` segment is matched in any case (the QR writes the whole link uppercase); `c` is reserved; the same host rules as `labels.label-redirect` |
 | Code | Matched ignoring case; the QR writes the whole link in uppercase |
 | Store | The code resolves the variant's own store; the path carries no store |
 | Visible variant | The same as the normal link: the variant, its product and its category are active. Publication is not required: a piece can be in the shop before its product is published online |

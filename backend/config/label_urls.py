@@ -2,7 +2,7 @@ import re
 
 from django.urls import re_path
 
-from apps.catalog.labels import label_not_found, label_redirect
+from apps.catalog.labels import label_not_found, label_redirect, short_label_redirect
 from apps.shared.domain.store import RESERVED_ROOT_SEGMENTS
 
 
@@ -27,6 +27,17 @@ def label_redirect_pattern():
     )
 
 
+def short_label_redirect_pattern():
+    # The printed QR holds the whole link uppercased, so the route prefix accepts either
+    # case too; the view resolves the code itself ignoring case. A character class keeps
+    # the pattern reversible for Django's admin URL reversing.
+    return re_path(
+        r"^[cC]/(?P<code>[^/]+)/?$",
+        short_label_redirect,
+        name="label-short-redirect",
+    )
+
+
 def label_not_found_pattern(*, restrict_reserved):
     prefix = rf"^{LABEL_RESERVED_PREFIXES}" if restrict_reserved else r"^"
     return re_path(prefix, label_not_found, name="label-not-found")
@@ -36,6 +47,7 @@ def label_not_found_pattern(*, restrict_reserved):
 # admin, API or media routes behind it. Collected static files never reach this URLconf:
 # WhiteNoise serves them from the app on every host.
 urlpatterns = [
+    short_label_redirect_pattern(),
     label_redirect_pattern(),
     label_not_found_pattern(restrict_reserved=False),
 ]

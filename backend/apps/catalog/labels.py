@@ -43,6 +43,25 @@ def _visible_variant(store, sku):
     )
 
 
+def _visible_variant_by_code(code):
+    """The variant a short label code names, or None without leaking another store.
+
+    Publication is not required: a piece can be in the shop before its product is
+    published online (ADR-0035).
+    """
+    return (
+        ProductVariant.objects.filter(
+            label_code__iexact=code,
+            is_active=True,
+            product__is_active=True,
+            product__category__is_active=True,
+            store__is_active=True,
+        )
+        .select_related("store", "product")
+        .first()
+    )
+
+
 @require_safe
 def label_redirect(request, store_slug, sku):
     """Redirect a printed label link to the store's contact target (ADR-0035)."""
@@ -61,6 +80,26 @@ def label_redirect(request, store_slug, sku):
         return _not_found(request, known_store, number)
 
     text = f"Hola {known_store.name}, me interesa {variant.sku}"
+    return HttpResponseRedirect(_whatsapp_url(number, text))
+
+
+@require_safe
+def short_label_redirect(request, code):
+    """Redirect a short label link to the same target as the normal label link (ADR-0035)."""
+    variant = _visible_variant_by_code(code)
+    if variant is None:
+        return _not_found(request, None, "")
+
+    store = variant.store
+    number = _whatsapp_number(store)
+    if not number:
+        logger.warning(
+            "Short label link for store %r has no WhatsApp number configured.",
+            store.slug,
+        )
+        return _not_found(request, store, "")
+
+    text = f"Hola {store.name}, me interesa {variant.sku}"
     return HttpResponseRedirect(_whatsapp_url(number, text))
 
 

@@ -1,9 +1,10 @@
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models import Max, Q
-from django.db.models.functions import Lower
+from django.db.models.functions import Lower, Upper
 
 from apps.catalog.rules import (
+    LABEL_CODE_LENGTH,
     SKU_MAX_LENGTH,
     SLUG_MAX_LENGTH,
     ActiveProduct,
@@ -14,6 +15,7 @@ from apps.catalog.rules import (
     default_product_name,
     find_sku_conflicts,
     format_design_number,
+    is_valid_label_code,
     normalize_sku,
     slugify,
     validate_attribute_schema,
@@ -459,6 +461,12 @@ class ProductVariant(models.Model):
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="variants")
     store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="variants")
     sku = models.CharField(max_length=SKU_MAX_LENGTH, blank=True)
+    label_code = models.CharField(
+        max_length=LABEL_CODE_LENGTH,
+        blank=True,
+        default="",
+        editable=False,
+    )
     option_values = models.JSONField(default=dict, blank=True)
     price = models.DecimalField(max_digits=10, decimal_places=2)
     compare_at_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
@@ -476,6 +484,11 @@ class ProductVariant(models.Model):
                 "store",
                 Lower("sku"),
                 name="catalog_productvariant_store_sku_unique",
+            ),
+            models.UniqueConstraint(
+                Upper("label_code"),
+                name="catalog_productvariant_label_code_unique",
+                condition=~models.Q(label_code=""),
             ),
             models.UniqueConstraint(
                 fields=("product", "option_values"),
@@ -504,6 +517,7 @@ class ProductVariant(models.Model):
         except CatalogRuleError as error:
             raise ValidationError({"option_values": str(error)}) from error
 
+        self._validate_label_code()
         self.sku = normalize_sku(self.sku)
         if self._state.adding:
             if product.design_id:
@@ -538,10 +552,24 @@ class ProductVariant(models.Model):
         elif self.store_id != product.store_id:
             raise ValidationError({"store": "A variant's store must equal its product's store."})
 
+    def _validate_label_code(self):
+        if not self.label_code:
+            self.label_code = ""
+            return
+        self.label_code = str(self.label_code).strip().upper()
+        if not is_valid_label_code(self.label_code):
+            raise ValidationError(
+                {
+                    "label_code": (
+                        "A label code is four symbols from the label alphabet, stored uppercase."
+                    )
+                }
+            )
+
     def _validate_immutable(self, product):
         stored = (
             ProductVariant.objects.filter(pk=self.pk)
-            .values("product_id", "sku", "option_values")
+            .values("product_id", "sku", "option_values", "label_code")
             .first()
         )
         if stored is None:
@@ -552,6 +580,8 @@ class ProductVariant(models.Model):
             raise ValidationError({"sku": "A variant's SKU never changes."})
         if stored["option_values"] != self.option_values:
             raise ValidationError({"option_values": "A variant's option values never change."})
+        if stored["label_code"] and stored["label_code"] != self.label_code:
+            raise ValidationError({"label_code": "A variant's label code never changes."})
 
     def validate_unique(self, exclude=None):
         # ModelForm validation uses this; direct saves still let the database constraints do it.
