@@ -26,6 +26,15 @@ async function openProducts(page: import("@playwright/test").Page) {
   await expect(page).toHaveURL(/\/anime\/products$/);
 }
 
+async function chooseOption(
+  page: import("@playwright/test").Page,
+  combobox: string,
+  option: string,
+) {
+  await page.getByLabel(combobox).click();
+  await page.getByRole("option", { name: option }).click();
+}
+
 test("creates a product with a piece and a mixed pack in one phone-first pass", async ({
   page,
 }, testInfo) => {
@@ -38,7 +47,7 @@ test("creates a product with a piece and a mixed pack in one phone-first pass", 
     page.getByRole("heading", { name: "Nuevo producto", level: 2 }),
   ).toBeVisible();
 
-  await page.getByLabel("Categoría").selectOption("llavero-demon-slayer");
+  await chooseOption(page, "Categoría", "Llavero Demon Slayer");
   await page.getByLabel("Nombre").fill("Llavero Tanjiro");
 
   await page.getByLabel("Presentación Variante 1").selectOption("PZA");
@@ -72,8 +81,8 @@ test("creates a product with a chosen supplier", async ({ page }, testInfo) => {
   await page.getByRole("link", { name: "Nuevo producto" }).click();
   await expect(page).toHaveURL(/\/anime\/products\/new$/);
 
-  await page.getByLabel("Categoría").selectOption("llavero-demon-slayer");
-  await page.getByLabel("Proveedor").selectOption({ label: "Beka" });
+  await chooseOption(page, "Categoría", "Llavero Demon Slayer");
+  await chooseOption(page, "Proveedor", "Beka");
   await page.getByLabel("Nombre").fill("Llavero Beka");
   await page.getByLabel("Precio Variante 1").fill("25.00");
   await attachScreenshot(page, testInfo, "product-entry-supplier.png");
@@ -88,6 +97,36 @@ test("creates a product with a chosen supplier", async ({ page }, testInfo) => {
   await page.goto(`/anime/products/${productId}`);
   await expect(page.getByText("Proveedor: Beka")).toBeVisible();
   await attachScreenshot(page, testInfo, "product-entry-supplier-detail.png");
+});
+
+test("creates and selects a supplier typed in the combobox", async ({
+  page,
+}, testInfo) => {
+  await signIn(page);
+  await openProducts(page);
+
+  await page.getByRole("link", { name: "Nuevo producto" }).click();
+  await expect(page).toHaveURL(/\/anime\/products\/new$/);
+
+  await chooseOption(page, "Categoría", "Llavero Demon Slayer");
+  await page.getByLabel("Proveedor").click();
+  await page.getByPlaceholder("Buscar proveedor").fill("Proveedor Nuevo");
+  await page.getByRole("option", { name: "Crear «Proveedor Nuevo»" }).click();
+  await expect(page.getByLabel("Proveedor")).toContainText("Proveedor Nuevo");
+
+  await page.getByLabel("Nombre").fill("Llavero Proveedor Nuevo");
+  await page.getByLabel("Precio Variante 1").fill("30.00");
+  await attachScreenshot(page, testInfo, "product-entry-supplier-created.png");
+
+  await page
+    .getByRole("button", { name: "Guardar y tomar fotos" })
+    .press("Enter");
+
+  await expect(page).toHaveURL(/\/anime\/photos\/new\?product=\d+$/);
+  const productId = new URL(page.url()).searchParams.get("product");
+
+  await page.goto(`/anime/products/${productId}`);
+  await expect(page.getByText("Proveedor: Proveedor Nuevo")).toBeVisible();
 });
 
 test("edits a product, adds a variant and deactivates a variant", async ({

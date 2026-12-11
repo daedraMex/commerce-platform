@@ -137,6 +137,16 @@ def patch_product(client, user, product_id, body, *, slug="home"):
     )
 
 
+def post_supplier(client, user, body, *, slug="home"):
+    return client.post(
+        STAFF_SUPPLIERS_URL,
+        body,
+        content_type="application/json",
+        HTTP_AUTHORIZATION=bearer(user),
+        HTTP_X_STORE=slug,
+    )
+
+
 def test_staff_create_product_with_variants_generates_every_sku(client, home, user):
     grant_membership(user=user, store=home, role_name="content_editor")
     make_category(home)
@@ -279,6 +289,78 @@ def test_staff_suppliers_requires_catalog_manage(client, home, user):
     )
 
     assert_problem_details(response, status=403, code="permission_denied")
+
+
+def test_staff_create_a_supplier_returns_it_with_201(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+
+    response = post_supplier(client, user, {"name": "  Beka   Store  "})
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body == {"id": body["id"], "name": "Beka Store"}
+    supplier = Supplier.objects.get(pk=body["id"])
+    assert supplier.store == home
+    assert supplier.name == "Beka Store"
+    assert supplier.is_active is True
+
+
+def test_staff_create_a_supplier_reuses_an_active_same_name_ignoring_case_and_spacing(
+    client, home, user
+):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    supplier = Supplier.objects.create(store=home, name="Beka  Store")
+
+    response = post_supplier(client, user, {"name": "beka store"})
+
+    assert response.status_code == 200
+    assert response.json() == {"id": supplier.id, "name": "Beka  Store"}
+    assert Supplier.objects.filter(store=home).count() == 1
+
+
+def test_staff_create_a_supplier_reactivates_an_inactive_same_name(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    supplier = Supplier.objects.create(store=home, name="Beka", is_active=False)
+
+    response = post_supplier(client, user, {"name": "  beka "})
+
+    assert response.status_code == 200
+    assert response.json() == {"id": supplier.id, "name": "Beka"}
+    supplier.refresh_from_db()
+    assert supplier.is_active is True
+    assert Supplier.objects.filter(store=home).count() == 1
+
+
+def test_staff_create_a_supplier_rejects_the_reserved_placeholder_name(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+
+    response = post_supplier(client, user, {"name": "  por   definir "})
+
+    assert_problem_details(response, status=400, code="supplier_name_reserved")
+    assert Supplier.objects.filter(store=home).count() == 0
+
+
+def test_staff_create_a_supplier_never_reuses_another_stores_supplier(client, home, anime, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    other_supplier = Supplier.objects.create(store=anime, name="Beka")
+
+    response = post_supplier(client, user, {"name": "beka"})
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["id"] != other_supplier.id
+    assert Supplier.objects.filter(store=home, name="beka").count() == 1
+    assert Supplier.objects.filter(store=anime).count() == 1
+    assert Supplier.objects.get(pk=other_supplier.id).name == "Beka"
+
+
+def test_staff_create_a_supplier_requires_catalog_manage(client, home, user):
+    grant_membership(user=user, store=home, role_name="warehouse")
+
+    response = post_supplier(client, user, {"name": "Beka"})
+
+    assert_problem_details(response, status=403, code="permission_denied")
+    assert Supplier.objects.filter(store=home).count() == 0
 
 
 def test_staff_add_a_variant_later(client, home, user):
