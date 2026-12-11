@@ -132,7 +132,7 @@ def test_staff_creates_a_keychain_piece_job_with_the_short_link_and_status(clien
     assert variant.label_code
     job = PrintJob.objects.get(pk=body["id"])
     assert job.store == home
-    assert job.payload.startswith(b"SIZE 63 mm,22 mm\n")
+    assert job.payload.startswith(b"SIZE 63 mm,22 mm\r\n")
     assert decode_qr(job.payload) == f"HTTPS://Q.BERLEKGROUP.COM/C/{variant.label_code}"
 
     detail = get_job(client, user, body["id"])
@@ -154,7 +154,9 @@ def test_a_pack_uses_the_2x1_label_and_does_not_get_a_label_code(client, home, u
     assert response.json()["media"] == "label_2x1"
     variant.refresh_from_db()
     assert variant.label_code == ""
-    assert PrintJob.objects.get(pk=response.json()["id"]).payload.startswith(b"SIZE 51 mm,25 mm\n")
+    assert PrintJob.objects.get(pk=response.json()["id"]).payload.startswith(
+        b"SIZE 51 mm,25 mm\r\n"
+    )
 
 
 def test_a_standard_piece_uses_the_2x1_label(client, home, user):

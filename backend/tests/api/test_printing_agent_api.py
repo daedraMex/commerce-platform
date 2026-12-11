@@ -77,7 +77,7 @@ def pending_job(store, variant):
             media=PrintMedia.LABEL_2X1,
             dpi=203,
             copies=1,
-            payload=b"SIZE 51 mm,25 mm\nbitmap\nPRINT 1\n",
+            payload=b"SIZE 51 mm,25 mm\r\nbitmap\r\nPRINT 1\r\n",
         )
     )
 
@@ -133,7 +133,7 @@ def test_next_atomically_claims_the_job_and_returns_the_rendered_payload(client)
     assert body["language"] == "tspl"
     assert body["media"] == "label_2x1"
     assert body["dpi"] == 203
-    assert base64.b64decode(body["payload"]).startswith(b"SIZE 51 mm,25 mm\n")
+    assert base64.b64decode(body["payload"]).startswith(b"SIZE 51 mm,25 mm\r\n")
     row = PrintJobRow.objects.get(pk=job.id)
     assert row.status == "claimed"
     assert row.attempts == 1

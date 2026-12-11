@@ -18,6 +18,8 @@ from apps.printing.infrastructure.models import PrintAgentToken
 from apps.printing.infrastructure.models import PrinterRoleStatus as PrinterRoleStatusRow
 from apps.printing.infrastructure.models import PrintJob as PrintJobRow
 
+FINISHED_STATUSES = (PrintJobStatus.PRINTED.value, PrintJobStatus.FAILED.value)
+
 
 def _job_record(row: PrintJobRow) -> PrintJob:
     return PrintJob(
@@ -173,7 +175,9 @@ class DjangoPrintJobRepository:
         return [_role_status(row) for row in rows]
 
     def prune_payloads(self, older_than: datetime, store_id: int | None = None) -> int:
-        rows = PrintJobRow.objects.filter(created_at__lt=older_than).exclude(payload=b"")
+        rows = PrintJobRow.objects.filter(
+            created_at__lt=older_than, status__in=FINISHED_STATUSES
+        ).exclude(payload=b"")
         if store_id is not None:
             rows = rows.filter(store_id=store_id)
         return rows.update(payload=b"", payload_pruned_at=timezone.now())

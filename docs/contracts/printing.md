@@ -94,37 +94,40 @@ The agent API is not in the public OpenAPI schema.
 **Owner:** Phase 4c
 
 The renderer produces a TSPL stream at 203 dpi. Every face is a one-bit bitmap; bit 0 is
-black. The bitmap width is a multiple of 8 dots. The stream starts with the tested
-header:
+black. The bitmap width is a multiple of 8 dots. The stream is byte-exact: every command
+line ends in `\r\n`, and the bitmap bytes follow the `BITMAP` command's last comma with no
+newline between them, so the printer never reads a bitmap byte as a command:
 
 ```text
-SIZE <width> mm,<height> mm
-GAP 3 mm
-DIRECTION 1
-REFERENCE 0,0
-SPEED 2
-DENSITY 12
-CLS
-BITMAP <x>,<y>,<width_bytes>,<height>,0
-PRINT <copies>
+SIZE <width> mm,<height> mm\r\n
+GAP 3 mm,0 mm\r\n
+DIRECTION 1\r\n
+REFERENCE 0,0\r\n
+SPEED 2\r\n
+DENSITY 12\r\n
+CLS\r\n
+BITMAP <x>,<y>,<width_bytes>,<height>,0,<bitmap bytes>\r\n
+PRINT <copies>\r\n
 ```
 
 `SPEED 2` is required: without it the paper advances too fast, the three-dot keychain
-QR comes out squashed and does not scan.
+QR comes out squashed and does not scan. The exact stream that printed and scanned on
+the Aiyin for the keychain tag is
+`SIZE 63 mm,22 mm\r\nGAP 3 mm,0 mm\r\nDIRECTION 1\r\nREFERENCE 0,0\r\nSPEED 2\r\nDENSITY 12\r\nCLS\r\nBITMAP 0,0,63,176,0,<bytes>\r\nPRINT <copies>\r\n`.
 
 **Media**
 
 | Media | Size | Bitmap | Layout |
 |---|---|---|---|
-| `keychain_tag_63x22` | 63x22 mm | 504x176 dots | The left 30 mm is the non-printable tail. The printable 33x22 mm area is folded horizontally into two faces of about 31x11 mm, with 1 mm of margin around the fold. The bottom face is the front; the top face is the back, rotated 180 degrees. The 75x75-dot QR is centered vertically in the front face (y=88 to y=176, at y=94), never at the edge, because the printer can shift about 0.7 mm. |
-| `label_2x1` | 51x25 mm (2x1") | 408x200 dots | One face. The QR is centered in its half; the text is in the other half. |
+| `keychain_tag_63x22` | 63x22 mm | 504x176 dots | The left 30 mm is the non-printable tail. The printable 33x22 mm area is folded horizontally into two faces of about 31x11 mm, with 1 mm of margin around the fold. The bottom face is the front; the top face is the back, rotated 180 degrees. The 75x75-dot QR is placed at x=266, y=94 (the 88..176 front face, vertically centered), never at the edge, because the printer can shift about 0.7 mm. The store name sits to the right of the QR in bold at 18 dots, shrinking to no less than 14 dots or wrapping to two lines to fit. The back face uses a 14-dot product name (up to two lines), 12-dot option values and the full SKU at 14 dots, never truncated, all inside the 1 mm fold margin. |
+| `label_2x1` | 51x25 mm (2x1") | 408x200 dots | One face. The QR is centered in its half; the text is in the other half, with the store name in bold. |
 
 **Content**
 
 | Media | Text | QR |
 |---|---|---|
-| `keychain_tag_63x22` | Front: the store name and the QR. Back: the product name (up to two lines, with the variant's option values if they fit, truncated if not) and the full SKU. | The short link `HTTPS://Q.BERLEKGROUP.COM/C/<CODE>` written in uppercase, error correction M, 3 dots per module, a 75x75-dot symbol (25 modules, 9.4 mm), with a white quiet margin, centered vertically at y=94 of the 88..176 face. |
-| `label_2x1` | The store name, the product name, the variant's option values and the full SKU. | The normal link exactly as generated, not uppercased, error correction M, 5 dots per module, 33 modules (20.6 mm), with a white quiet margin. |
+| `keychain_tag_63x22` | Front: the store name to the right of the QR in bold. Back: the product name at 14 dots (up to two lines, with the variant's option values at 12 dots if they fit, truncated if not) and the full SKU at 14 dots, never truncated, inside the 1 mm fold margin. | The short link `HTTPS://Q.BERLEKGROUP.COM/C/<CODE>` written in uppercase, error correction M, 3 dots per module, a 75x75-dot symbol (25 modules, 9.4 mm), with a white quiet margin, at x=266 on the 88..176 front face, vertically centered at y=94. |
+| `label_2x1` | The store name in bold, the product name, the variant's option values and the full SKU. | The normal link exactly as generated, not uppercased, error correction M, 5 dots per module, 33 modules (20.6 mm), with a white quiet margin. |
 
 - Neither format prints a price (ADR-0038).
 - The label's variant text is the category's option value labels in schema order, joined
@@ -165,6 +168,8 @@ QR comes out squashed and does not scan.
 
 A print job keeps its status for 30 days. The Celery task
 `apps.printing.tasks.prune_print_job_payloads` (daily, and callable for one store)
-blanks the rendered payload of jobs older than 30 days, records `payload_pruned_at` and
-keeps the status row, so recent troubleshooting still works without keeping label
-images forever.
+blanks the rendered payload of `printed` and `failed` jobs older than 30 days, records
+`payload_pruned_at` and keeps the status row, so recent troubleshooting still works
+without keeping label images forever. A `pending` or `claimed` job older than 30 days
+keeps its payload: it must never be claimed with an empty payload and reported printed
+with nothing printed.

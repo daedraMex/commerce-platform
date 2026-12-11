@@ -178,24 +178,39 @@ def test_only_the_claiming_agent_can_report_and_a_repeat_is_a_no_op():
     assert repository.claim_next(store.id, PrinterRole.PRODUCT_LABEL, first.id, now, now) is None
 
 
-def test_the_retention_task_blanks_old_payloads_and_keeps_the_status_row():
+def test_the_retention_task_blanks_old_finished_payloads_and_keeps_the_status_row():
     store = make_store()
     variant = make_variant(store)
-    old = pending_job(store, variant, payload=b"old-bytes")
-    recent = pending_job(store, variant, payload=b"recent-bytes")
-    old_row = PrintJobRow.objects.get(pk=old.id)
-    old_row.created_at = timezone.now() - timedelta(days=31)
-    old_row.save(update_fields=["created_at"])
+    old_printed = pending_job(store, variant, payload=b"old-printed")
+    old_failed = pending_job(store, variant, payload=b"old-failed")
+    old_pending = pending_job(store, variant, payload=b"old-pending")
+    old_claimed = pending_job(store, variant, payload=b"old-claimed")
+    recent_printed = pending_job(store, variant, payload=b"recent-printed")
+    old = timezone.now() - timedelta(days=31)
+    PrintJobRow.objects.filter(pk=old_printed.id).update(
+        created_at=old, status=PrintJobStatus.PRINTED.value
+    )
+    PrintJobRow.objects.filter(pk=old_failed.id).update(
+        created_at=old, status=PrintJobStatus.FAILED.value
+    )
+    PrintJobRow.objects.filter(pk=old_pending.id).update(created_at=old)
+    PrintJobRow.objects.filter(pk=old_claimed.id).update(
+        created_at=old, status=PrintJobStatus.CLAIMED.value
+    )
+    PrintJobRow.objects.filter(pk=recent_printed.id).update(status=PrintJobStatus.PRINTED.value)
 
     pruned = get_print_job_repository().prune_payloads(timezone.now() - timedelta(days=30))
 
-    old_row.refresh_from_db()
-    recent_row = PrintJobRow.objects.get(pk=recent.id)
-    assert pruned == 1
-    assert old_row.payload == b""
-    assert old_row.payload_pruned_at is not None
-    assert old_row.status == "pending"
-    assert recent_row.payload == b"recent-bytes"
+    old_printed_row = PrintJobRow.objects.get(pk=old_printed.id)
+    old_failed_row = PrintJobRow.objects.get(pk=old_failed.id)
+    assert pruned == 2
+    assert old_printed_row.payload == b""
+    assert old_printed_row.payload_pruned_at is not None
+    assert old_printed_row.status == PrintJobStatus.PRINTED.value
+    assert old_failed_row.payload == b""
+    assert PrintJobRow.objects.get(pk=old_pending.id).payload == b"old-pending"
+    assert PrintJobRow.objects.get(pk=old_claimed.id).payload == b"old-claimed"
+    assert PrintJobRow.objects.get(pk=recent_printed.id).payload == b"recent-printed"
 
 
 def test_a_heartbeat_records_only_the_roles_present_and_they_go_offline_after_30_seconds():
