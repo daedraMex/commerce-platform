@@ -56,7 +56,7 @@ def make_category(store, *, name="Frazada", slug="frazada", sku_code="FRZ"):
     )
 
 
-def make_product(store, *, name="Frazada Térmica", category=None):
+def make_product(store, *, name="Frazada Térmica", category=None, is_published=True):
     category = category or Category.objects.filter(store=store).first() or make_category(store)
     design = Design.objects.create(
         store=store,
@@ -64,7 +64,13 @@ def make_product(store, *, name="Frazada Térmica", category=None):
         supplier=Supplier.objects.create(store=store, name=f"Supplier {name}"),
         supplier_design_name=name,
     )
-    product = Product.objects.create(store=store, category=category, design=design, name=name)
+    product = Product.objects.create(
+        store=store,
+        category=category,
+        design=design,
+        name=name,
+        is_published=is_published,
+    )
     ProductVariant.objects.create(
         product=product,
         option_values={"size": "MAT"},
@@ -162,6 +168,18 @@ def test_product_list_filters_by_collection_in_its_curated_order(client, home):
         "Third",
         "First",
     ]
+
+
+def test_a_collection_only_shows_its_published_products(client, home):
+    published = make_product(home, name="Published")
+    hidden = make_product(home, name="Hidden", is_published=False)
+    collection = Collection.objects.create(store=home, name="Halloween 2026")
+    CollectionProduct.objects.create(collection=collection, product=published, position=1)
+    CollectionProduct.objects.create(collection=collection, product=hidden, position=2)
+
+    response = client.get(PRODUCTS_URL, {"collection": "halloween-2026"}, HTTP_X_STORE="home")
+
+    assert [item["name"] for item in response.json()["results"]] == ["Published"]
 
 
 def test_product_list_ignores_collections_of_another_store(client, home, anime):

@@ -182,13 +182,21 @@ active for in-person sales.
   shop but hidden from the public catalog.
 - Public product queries (list, detail, search and collections) include a product
   only when it is published, active, and its category is active; its variants
-  also filter on active.
-- Staff catalog endpoints show published and unpublished products.
+  also filter on active. The public variant lookup does not require publication.
+- Staff catalog endpoints show published and unpublished products, and the staff
+  product payload carries `is_published`.
 - The label redirects, the in-person flow and the Phase 5c checkout use `active`,
   not `published`: a piece can be in the shop before its product is published
   online.
-- Publishing requires an approved cover (the product's approved main image). The
+- Publishing requires an approved cover: an active `ProductMedia` with role
+  `main`, the same image the staff photo screen treats as the main image. The
   staff use case checks it; a product without one cannot become published.
+- Staff publish or unpublish one product through the existing product `PATCH`
+  with `is_published`, or one or several in one action with
+  `POST /api/v1/staff/products/publish/` and `{"product_ids": [...],
+  "is_published": true}` (`false` unpublishes). An action is atomic: an unknown
+  product id or a missing cover rejects the whole request. The response lists the
+  products in request order.
 - The Phase 4c data migration publishes only active products that already have an
   approved cover. Every other product, including the Phase 6a sample products
   without photos, stays unpublished.
@@ -314,8 +322,8 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
   design for the placeholder supplier "Por definir" named after the product, so a staff
   member never types a supplier or a SKU.
 - `PATCH /api/v1/staff/products/{id}/` edits the name, description, attributes, active
-  flag and each variant's `price`, `compare_at_price` and `cost`. The store, the category
-  and the SKU never change, and option values are not editable.
+  flag, published flag and each variant's `price`, `compare_at_price` and `cost`. The
+  store, the category and the SKU never change, and option values are not editable.
 - `POST /api/v1/staff/products/{id}/variants/` adds a variant later with its option
   values, price and optional costs; it generates the SKU the same way.
 - `POST /api/v1/staff/products/{id}/variants/{variant_id}/deactivate/` sets

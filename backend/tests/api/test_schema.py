@@ -280,6 +280,16 @@ def test_schema_documents_the_staff_product_list(schema):
     assert _example_codes(operation, "403") == {"permission_denied"}
 
 
+def test_schema_documents_the_staff_publish_action(schema):
+    operation = schema["paths"]["/api/v1/staff/products/publish/"]["post"]
+
+    assert ("X-Store", "header") in _parameter_names(operation)
+    example = _success_example(operation)
+    assert example[0]["slug"] == "frazada-termica"
+    assert example[0]["is_published"] is True
+    assert _example_codes(operation, "404") == {"not_found"}
+
+
 def _parameter_names(operation):
     return {(parameter["name"], parameter["in"]) for parameter in operation["parameters"]}
 

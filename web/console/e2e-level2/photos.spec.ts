@@ -171,6 +171,35 @@ async function findTargetProduct(page: Page): Promise<StaffProduct> {
   return product;
 }
 
+async function publishProducts(page: Page, productIds: number[]) {
+  return page.evaluate(
+    async ({ ids, storeSlug, csrfHeader, csrfValue }) => {
+      const response = await fetch(
+        "/api/backend/api/v1/staff/products/publish/",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Store": storeSlug,
+            [csrfHeader]: csrfValue,
+          },
+          body: JSON.stringify({ product_ids: ids, is_published: true }),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(`The publish request failed with ${response.status}.`);
+      }
+      return (await response.json()) as unknown;
+    },
+    {
+      ids: productIds,
+      storeSlug: store,
+      csrfHeader: CSRF_HEADER,
+      csrfValue: CSRF_HEADER_VALUE,
+    },
+  );
+}
+
 async function submissionDetail(
   page: Page,
   id: number,
@@ -276,6 +305,10 @@ test("applies an individual photo as the product's main image", async ({
   );
   await attachScreenshot(page, testInfo, "photos-individual-applied.png");
 
+  // Approving a cover never publishes by itself; publish it before reading the
+  // public catalog, which only shows published products.
+  await publishProducts(page, [target.id]);
+
   const detail = await publicProductDetail(request, target.slug);
   expect(detail.images[0]).toMatchObject({
     url: resultURL,
@@ -370,6 +403,10 @@ test("processes a group photo and links it to several products", async ({
     "applied",
   );
   await attachScreenshot(page, testInfo, "photos-group-applied.png");
+
+  // Approving covers never publishes by itself; publish the linked products
+  // before finding them in the public catalog.
+  await publishProducts(page, applied.linked_product_ids);
 
   for (const name of GROUP_PRODUCTS) {
     const product = await requirePublicProduct(request, name);

@@ -69,6 +69,7 @@ def make_product(store, *, category=None, design=None, name="Frazada Térmica", 
         name=name,
         slug=slug or f"product-{Product.objects.count()}",
         attributes={},
+        is_published=True,
     )
 
 

@@ -171,6 +171,7 @@ class StaffProductSerializer(serializers.Serializer):
     slug = serializers.CharField()
     category = CategorySummarySerializer()
     is_active = serializers.BooleanField()
+    is_published = serializers.BooleanField()
     needs_main_image = serializers.SerializerMethodField()
     main_image = serializers.SerializerMethodField()
 
@@ -324,4 +325,13 @@ class StaffProductUpdateSerializer(serializers.Serializer):
     description = serializers.CharField(required=False, allow_blank=True)
     attributes = serializers.DictField(required=False)
     is_active = serializers.BooleanField(required=False)
+    is_published = serializers.BooleanField(required=False)
     variants = StaffVariantUpdateSerializer(many=True, required=False)
+
+
+class StaffProductsPublishSerializer(serializers.Serializer):
+    product_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=False,
+    )
+    is_published = serializers.BooleanField(required=False, default=True)
