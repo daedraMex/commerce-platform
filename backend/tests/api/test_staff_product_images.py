@@ -240,6 +240,7 @@ def test_reorder_renumbers_positions_and_moves_the_cover(client, home, user):
     third = add_link(
         product, home, role=ProductMedia.Role.GALLERY, content_hash="third", position=3
     )
+    Product.objects.filter(pk=product.pk).update(is_published=True)
 
     response = reorder(client, user, product.id, [third.id, first.id, second.id])
 
@@ -256,6 +257,8 @@ def test_reorder_renumbers_positions_and_moves_the_cover(client, home, user):
         == 1
     )
     assert ProductMedia.objects.filter(product=product).count() == 3
+    product.refresh_from_db()
+    assert product.is_published is True
 
 
 @pytest.mark.parametrize(

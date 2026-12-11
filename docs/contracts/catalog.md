@@ -197,6 +197,14 @@ active for in-person sales.
   "is_published": true}` (`false` unpublishes). An action is atomic: an unknown
   product id or a missing cover rejects the whole request. The response lists the
   products in request order.
+- A published product that loses its active main image is unpublished in the same
+  transaction that removes it, while staying active for the shop. Removing the last
+  image, deactivating the main image, or reordering an empty carousel removes the
+  cover; removing the cover when another active image remains promotes that image, so
+  the product stays published. Replacing the cover with another active main image keeps
+  it published.
+- The automatic unpublish writes a `CHANGE` entry for the product in the product audit
+  log (Django's admin `LogEntry`), naming the staff user whose action removed the cover.
 - The Phase 4c data migration publishes only active products that already have an
   approved cover. Every other product, including the Phase 6a sample products
   without photos, stays unpublished.

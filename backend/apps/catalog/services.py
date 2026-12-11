@@ -220,6 +220,10 @@ class CatalogRepository(Protocol):
         """Persist the changed link without changing its position."""
         ...
 
+    def unpublish_product(self, product_id: int, *, actor_id: int | None = None) -> bool:
+        """Unpublish the product if it is published, recording who caused it."""
+        ...
+
 
 class MediaFileWriter(Protocol):
     """Store a media file and its renditions under the content-addressed key."""
@@ -326,7 +330,11 @@ class CatalogService:
             )
 
     def deactivate_product_image(
-        self, store: StoreReference, *, image_id: int
+        self,
+        store: StoreReference,
+        *,
+        image_id: int,
+        actor_id: int | None = None,
     ) -> ProductImageRecord:
         """Retire one link, keeping its role and position."""
         with self._transaction():
@@ -334,7 +342,9 @@ class CatalogService:
             self._repository.lock_product(store.id, image.product_id)
             if not image.is_active:
                 return image
-            return self._repository.save_product_image(replace(image, is_active=False))
+            retired = self._repository.save_product_image(replace(image, is_active=False))
+            self._unpublish_without_cover(image.product_id, actor_id)
+            return retired
 
     def reactivate_product_image(
         self, store: StoreReference, *, image_id: int
@@ -405,6 +415,7 @@ class CatalogService:
         *,
         product_id: int,
         media_id: int,
+        actor_id: int | None = None,
     ) -> ProductImageRecord:
         """Deactivate one link, moving the main role to the next image by position."""
         with self._transaction():
@@ -430,6 +441,7 @@ class CatalogService:
                     self._repository.save_product_image(
                         replace(active[0], role=ProductImageRole.MAIN)
                     )
+            self._unpublish_without_cover(product.id, actor_id)
             return removed
 
     def reorder_carousel(
@@ -438,6 +450,7 @@ class CatalogService:
         *,
         product_id: int,
         image_ids: list[int],
+        actor_id: int | None = None,
     ) -> list[ProductImageRecord]:
         """Renumber the carousel and move the main role to the first image (ADR-0030).
 
@@ -473,6 +486,7 @@ class CatalogService:
                         replace(image, position=position, role=role)
                     )
                 )
+            self._unpublish_without_cover(product.id, actor_id)
             return reordered
 
     def set_main_product_image(
@@ -586,6 +600,10 @@ class CatalogService:
         if image.store_id != store.id:
             raise StoreMismatch("The product image does not belong to this store.")
         return image
+
+    def _unpublish_without_cover(self, product_id: int, actor_id: int | None) -> None:
+        if self._repository.active_main_image(product_id) is None:
+            self._repository.unpublish_product(product_id, actor_id=actor_id)
 
     def _retire_other_mains(self, product_id: int, *, keep_id: int | None) -> None:
         main = self._repository.active_main_image(product_id)

@@ -269,8 +269,16 @@ class FakeCatalog:
         *,
         product_id: int,
         media_id: int,
+        actor_id: int | None = None,
     ) -> ProductImageRecord:
-        self.remove_calls.append({"store": store, "product_id": product_id, "media_id": media_id})
+        self.remove_calls.append(
+            {
+                "store": store,
+                "product_id": product_id,
+                "media_id": media_id,
+                "actor_id": actor_id,
+            }
+        )
         image = next(
             (
                 candidate

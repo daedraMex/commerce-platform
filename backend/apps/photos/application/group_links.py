@@ -27,6 +27,7 @@ def synchronize_links(
     *,
     media_id: int,
     product_ids: Iterable[int],
+    actor_id: int | None = None,
 ) -> None:
     """Keep retained links untouched, deactivate the rest, and add or reactivate the rest."""
     desired = set(product_ids)
@@ -34,7 +35,12 @@ def synchronize_links(
 
     for link in sorted(current, key=lambda link: link.product_id):
         if link.is_active and link.product_id not in desired:
-            catalog.remove_from_carousel(store, product_id=link.product_id, media_id=media_id)
+            catalog.remove_from_carousel(
+                store,
+                product_id=link.product_id,
+                media_id=media_id,
+                actor_id=actor_id,
+            )
 
     retained = {link.product_id for link in current if link.is_active}
     for product_id in sorted(desired - retained):

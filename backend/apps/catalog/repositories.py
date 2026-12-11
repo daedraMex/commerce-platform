@@ -1,6 +1,8 @@
 """Django implementations of the catalog service's ports (ADR-0028)."""
 
+from django.contrib.admin.models import CHANGE, LogEntry
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from apps.catalog.media import PreparedMedia, save_prepared_media
 from apps.catalog.models import Media, Product, ProductMedia, ProductVariant
@@ -88,6 +90,16 @@ def _image_record(row):
         position=row.position,
         is_active=row.is_active,
     )
+
+
+def _record_product_unpublished(actor_id, product):
+    if actor_id is None:
+        return
+    detail = {
+        "fields": ["is_published"],
+        "is_published": {"old": True, "new": False},
+    }
+    LogEntry.objects.log_actions(actor_id, [product], CHANGE, [{"changed": detail}])
 
 
 class DjangoCatalogRepository:
@@ -230,6 +242,16 @@ class DjangoCatalogRepository:
         row.is_active = image.is_active
         row.save(update_fields=["variant", "role", "position", "is_active"])
         return _image_record(row)
+
+    def unpublish_product(self, product_id: int, *, actor_id: int | None = None) -> bool:
+        updated = Product.objects.filter(pk=product_id, is_published=True).update(
+            is_published=False,
+            updated_at=timezone.now(),
+        )
+        if not updated:
+            return False
+        _record_product_unpublished(actor_id, Product.objects.get(pk=product_id))
+        return True
 
 
 class DjangoMediaFiles:

@@ -85,6 +85,7 @@ class PhotoCatalog(Protocol):
         *,
         product_id: int,
         image_ids: list[int],
+        actor_id: int | None = None,
     ) -> list[ProductImageRecord]:
         """Renumber the carousel and move the main role to the first image."""
         ...
@@ -106,6 +107,7 @@ class PhotoCatalog(Protocol):
         *,
         product_id: int,
         media_id: int,
+        actor_id: int | None = None,
     ) -> ProductImageRecord:
         """Deactivate the product's link to the media, promoting the next cover."""
         ...

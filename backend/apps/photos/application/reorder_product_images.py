@@ -28,5 +28,10 @@ class ReorderProductImages:
         self, store: StoreReference, *, user_id: int, product_id: int, image_ids: list[int]
     ) -> ProductCarousel:
         self._authorizer.require(user_id, store, MANAGE_CATALOG)
-        self._catalog.reorder_carousel(store, product_id=product_id, image_ids=image_ids)
+        self._catalog.reorder_carousel(
+            store,
+            product_id=product_id,
+            image_ids=image_ids,
+            actor_id=user_id,
+        )
         return build_product_carousel(self._catalog, self._repository, store, product_id)

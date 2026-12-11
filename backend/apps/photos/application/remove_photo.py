@@ -51,5 +51,6 @@ class RemovePhoto:
                 store,
                 product_id=submission.target_product_id,
                 media_id=submission.result_media_id,
+                actor_id=user_id,
             )
             return self._repository.save(submission)
