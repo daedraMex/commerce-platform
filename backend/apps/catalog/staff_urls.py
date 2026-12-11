@@ -7,10 +7,12 @@ from apps.catalog.views import (
     StaffProductPublishView,
     StaffProductVariantDeactivateView,
     StaffProductVariantView,
+    StaffSupplierListView,
 )
 
 urlpatterns = [
     path("categories/", StaffCategoryListView.as_view(), name="staff-category-list"),
+    path("suppliers/", StaffSupplierListView.as_view(), name="staff-supplier-list"),
     path("products/", StaffProductListView.as_view(), name="staff-product-list"),
     path(
         "products/publish/",

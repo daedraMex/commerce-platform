@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.accounts.services import grant_membership
-from apps.catalog.models import Category, Design, Product, ProductVariant
+from apps.catalog.models import Category, Design, Product, ProductVariant, Supplier
 from apps.stores.models import Store
 from tests.api.helpers import assert_problem_details
 
@@ -15,6 +15,7 @@ STAFF_PRODUCTS_URL = "/api/v1/staff/products/"
 STAFF_PRODUCT_DETAIL_URL = "/api/v1/staff/products/{id}/"
 STAFF_PRODUCT_VARIANTS_URL = "/api/v1/staff/products/{id}/variants/"
 STAFF_VARIANT_DEACTIVATE_URL = "/api/v1/staff/products/{id}/variants/{variant_id}/deactivate/"
+STAFF_SUPPLIERS_URL = "/api/v1/staff/suppliers/"
 
 SIZE_SCHEMA = [
     {
@@ -92,8 +93,6 @@ def make_category(store, *, name="Frazada", slug="frazada", sku_code="FRZ", **ex
 
 
 def make_existing_product(store, category, *, name="Existing", slug="existing"):
-    from apps.catalog.models import Supplier
-
     supplier = Supplier.objects.create(store=store, name="Beka")
     design = Design.objects.create(
         store=store,
@@ -180,6 +179,106 @@ def test_staff_create_product_with_variants_generates_every_sku(client, home, us
     assert product.store == home
     assert product.design.supplier.name == "Por definir"
     assert product.variants.count() == 2
+
+
+def test_staff_create_product_with_a_chosen_supplier(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    make_category(home)
+    supplier = Supplier.objects.create(store=home, name="Beka")
+
+    response = post_product(
+        client,
+        user,
+        {
+            "category": "frazada",
+            "name": "Frazada Térmica",
+            "attributes": {"material": "Flannel"},
+            "supplier": supplier.id,
+            "variants": [{"option_values": {"size": "IND"}, "price": "399.00"}],
+        },
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["supplier"] == {"id": supplier.id, "name": "Beka"}
+    product = Product.objects.get(pk=body["id"])
+    assert product.design.supplier == supplier
+    assert Supplier.objects.filter(store=home, name="Por definir").count() == 0
+
+
+def test_staff_create_cannot_use_another_stores_supplier(client, home, anime, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    make_category(home)
+    other_supplier = Supplier.objects.create(store=anime, name="Beka")
+
+    response = post_product(
+        client,
+        user,
+        {
+            "category": "frazada",
+            "name": "Frazada Térmica",
+            "attributes": {"material": "Flannel"},
+            "supplier": other_supplier.id,
+            "variants": [{"option_values": {"size": "IND"}, "price": "399.00"}],
+        },
+    )
+
+    assert response.status_code == 400
+    assert Product.objects.count() == 0
+    assert Design.objects.count() == 0
+    assert Supplier.objects.filter(store=home).count() == 0
+
+
+def test_staff_create_rejects_an_inactive_supplier(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    make_category(home)
+    supplier = Supplier.objects.create(store=home, name="Beka", is_active=False)
+
+    response = post_product(
+        client,
+        user,
+        {
+            "category": "frazada",
+            "name": "Frazada Térmica",
+            "attributes": {"material": "Flannel"},
+            "supplier": supplier.id,
+            "variants": [{"option_values": {"size": "IND"}, "price": "399.00"}],
+        },
+    )
+
+    assert response.status_code == 400
+    assert Product.objects.count() == 0
+
+
+def test_staff_suppliers_lists_only_the_stores_active_suppliers(client, home, anime, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    Supplier.objects.create(store=home, name="Beka")
+    Supplier.objects.create(store=home, name="El Camen")
+    Supplier.objects.create(store=home, name="Retired", is_active=False)
+    Supplier.objects.create(store=anime, name="Marvic")
+
+    response = client.get(
+        STAFF_SUPPLIERS_URL,
+        HTTP_AUTHORIZATION=bearer(user),
+        HTTP_X_STORE="home",
+    )
+
+    assert response.status_code == 200
+    names = [supplier["name"] for supplier in response.json()]
+    assert names == ["Beka", "El Camen"]
+
+
+def test_staff_suppliers_requires_catalog_manage(client, home, user):
+    grant_membership(user=user, store=home, role_name="warehouse")
+    Supplier.objects.create(store=home, name="Beka")
+
+    response = client.get(
+        STAFF_SUPPLIERS_URL,
+        HTTP_AUTHORIZATION=bearer(user),
+        HTTP_X_STORE="home",
+    )
+
+    assert_problem_details(response, status=403, code="permission_denied")
 
 
 def test_staff_add_a_variant_later(client, home, user):

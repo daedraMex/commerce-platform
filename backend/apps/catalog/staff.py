@@ -42,11 +42,28 @@ def _active_category(store, category_slug):
     return category
 
 
-def _design_for(store, name):
+def _placeholder_supplier(store):
     supplier = Supplier.objects.filter(store_id=store.id, name=PLACEHOLDER_SUPPLIER_NAME).first()
     if supplier is None:
         supplier = Supplier.objects.create(store_id=store.id, name=PLACEHOLDER_SUPPLIER_NAME)
+    return supplier
 
+
+def _supplier_for_create(store, supplier_id):
+    """The chosen active supplier of this store, or the placeholder when none is chosen."""
+    if supplier_id is None:
+        return _placeholder_supplier(store)
+    supplier = Supplier.objects.filter(
+        store_id=store.id,
+        pk=supplier_id,
+        is_active=True,
+    ).first()
+    if supplier is None:
+        raise ValidationError({"supplier": "No active supplier matches this id in this store."})
+    return supplier
+
+
+def _design_for(store, name, supplier):
     normalized = " ".join((name or "").split())
     design = Design.objects.filter(
         store_id=store.id,
@@ -92,11 +109,20 @@ def _variant_from_input(product, entry):
     )
 
 
-def create_product(store, *, category, name, description="", attributes=None, variants):
+def create_product(
+    store,
+    *,
+    category,
+    name,
+    description="",
+    attributes=None,
+    variants,
+    supplier=None,
+):
     """Create a product and its first variants in one transaction."""
     with transaction.atomic():
         category_row = _active_category(store, category)
-        design = _design_for(store, name)
+        design = _design_for(store, name, _supplier_for_create(store, supplier))
         product = Product(
             store_id=store.id,
             category=category_row,
