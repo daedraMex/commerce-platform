@@ -2,12 +2,17 @@ import {
   getApiV1StaffCategoriesListQueryKey,
   getApiV1StaffProductsListQueryKey,
   getApiV1StaffProductsRetrieveQueryKey,
+  getApiV1StaffSuppliersListQueryKey,
   type ApiV1StaffProductsListParams,
   type ApiV1StaffProductsRetrieveParams,
 } from "@commerce-platform/api-client";
 
 export function staffCategoriesQueryKey(store: string) {
   return [...getApiV1StaffCategoriesListQueryKey(), store] as const;
+}
+
+export function staffSuppliersQueryKey(store: string) {
+  return [...getApiV1StaffSuppliersListQueryKey(), store] as const;
 }
 
 export function productsQueryKey(

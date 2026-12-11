@@ -24,6 +24,7 @@ from apps.catalog.models import (
     Product,
     ProductMedia,
     ProductVariant,
+    Supplier,
 )
 from apps.catalog.permissions import CanManageCatalog
 from apps.catalog.serializers import (
@@ -37,6 +38,7 @@ from apps.catalog.serializers import (
     StaffProductSerializer,
     StaffProductsPublishSerializer,
     StaffProductUpdateSerializer,
+    StaffSupplierSerializer,
     StaffVariantInputSerializer,
     VariantLookupSerializer,
 )
@@ -562,7 +564,7 @@ def staff_products(store_id, *, include_inactive=False):
     queryset = Product.objects.filter(store_id=store_id)
     if not include_inactive:
         queryset = queryset.filter(is_active=True)
-    return queryset.select_related("category").prefetch_related(
+    return queryset.select_related("category", "design__supplier").prefetch_related(
         Prefetch(
             "product_media",
             queryset=main_product_images().filter(media__store_id=store_id),
@@ -677,6 +679,41 @@ class StaffCategoryListView(StoreScopedMixin, generics.ListAPIView):
 
     def get_queryset(self):
         return Category.objects.filter(
+            store_id=self.request.store.id,
+            is_active=True,
+        ).order_by("name")
+
+
+STAFF_SUPPLIERS_EXAMPLE = OpenApiExample(
+    "Home suppliers",
+    value=[
+        {"id": 3, "name": "Beka"},
+        {"id": 7, "name": "El Camen"},
+        {"id": 9, "name": "Por definir"},
+    ],
+    response_only=True,
+)
+
+
+@extend_schema(
+    parameters=[STORE_HEADER_PARAMETER],
+    responses={
+        200: OpenApiResponse(
+            response=StaffSupplierSerializer(many=True),
+            description="The store's active suppliers in name order.",
+            examples=[STAFF_SUPPLIERS_EXAMPLE],
+        ),
+        **STAFF_PRODUCT_ERRORS,
+    },
+)
+class StaffSupplierListView(StoreScopedMixin, generics.ListAPIView):
+    store_permission_classes = [CanManageCatalog]
+    pagination_class = None
+    serializer_class = StaffSupplierSerializer
+    queryset = Supplier.objects.none()
+
+    def get_queryset(self):
+        return Supplier.objects.filter(
             store_id=self.request.store.id,
             is_active=True,
         ).order_by("name")

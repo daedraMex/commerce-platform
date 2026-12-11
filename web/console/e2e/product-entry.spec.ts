@@ -65,6 +65,31 @@ test("creates a product with a piece and a mixed pack in one phone-first pass", 
   await attachScreenshot(page, testInfo, "product-entry-photo-flow.png");
 });
 
+test("creates a product with a chosen supplier", async ({ page }, testInfo) => {
+  await signIn(page);
+  await openProducts(page);
+
+  await page.getByRole("link", { name: "Nuevo producto" }).click();
+  await expect(page).toHaveURL(/\/anime\/products\/new$/);
+
+  await page.getByLabel("Categoría").selectOption("llavero-demon-slayer");
+  await page.getByLabel("Proveedor").selectOption({ label: "Beka" });
+  await page.getByLabel("Nombre").fill("Llavero Beka");
+  await page.getByLabel("Precio Variante 1").fill("25.00");
+  await attachScreenshot(page, testInfo, "product-entry-supplier.png");
+
+  await page
+    .getByRole("button", { name: "Guardar y tomar fotos" })
+    .press("Enter");
+
+  await expect(page).toHaveURL(/\/anime\/photos\/new\?product=\d+$/);
+  const productId = new URL(page.url()).searchParams.get("product");
+
+  await page.goto(`/anime/products/${productId}`);
+  await expect(page.getByText("Proveedor: Beka")).toBeVisible();
+  await attachScreenshot(page, testInfo, "product-entry-supplier-detail.png");
+});
+
 test("edits a product, adds a variant and deactivates a variant", async ({
   page,
 }, testInfo) => {

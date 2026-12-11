@@ -10,7 +10,9 @@ import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import {
   useApiV1StaffCategoriesList,
   useApiV1StaffProductsCreate,
+  useApiV1StaffSuppliersList,
   type StaffCategory,
+  type StaffSupplier,
 } from "@commerce-platform/api-client";
 
 import { Button } from "@/components/atoms/button";
@@ -24,7 +26,13 @@ import {
   type VariantDraft,
 } from "../lib/draft";
 import { problemDetail } from "../lib/problem";
-import { productsQueryKey, staffCategoriesQueryKey } from "../lib/queries";
+import {
+  productsQueryKey,
+  staffCategoriesQueryKey,
+  staffSuppliersQueryKey,
+} from "../lib/queries";
+
+const PLACEHOLDER_SUPPLIER = "Por definir";
 
 type NewProductFormProps = {
   store: string;
@@ -35,8 +43,11 @@ export function NewProductForm({ store }: NewProductFormProps) {
   const categories = useApiV1StaffCategoriesList({
     query: { queryKey: staffCategoriesQueryKey(store) },
   });
+  const suppliers = useApiV1StaffSuppliersList({
+    query: { queryKey: staffSuppliersQueryKey(store) },
+  });
 
-  if (categories.isPending) {
+  if (categories.isPending || suppliers.isPending) {
     return (
       <main data-store={store} className="mx-auto w-full max-w-md p-3 sm:p-4">
         <p className="py-8 text-center text-sm text-foreground/60">
@@ -64,17 +75,44 @@ export function NewProductForm({ store }: NewProductFormProps) {
     );
   }
 
+  if (suppliers.isError || !suppliers.data) {
+    return (
+      <main data-store={store} className="mx-auto w-full max-w-md p-3 sm:p-4">
+        <div className="rounded-lg border border-border p-4 text-center">
+          <p className="text-sm text-foreground/70">{t("supplierError")}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            onClick={() => suppliers.refetch()}
+          >
+            {t("retry")}
+          </Button>
+        </div>
+      </main>
+    );
+  }
+
   return (
-    <NewProductFields store={store} categories={categories.data} />
+    <NewProductFields
+      store={store}
+      categories={categories.data}
+      suppliers={suppliers.data}
+    />
   );
 }
 
 type NewProductFieldsProps = {
   store: string;
   categories: StaffCategory[];
+  suppliers: StaffSupplier[];
 };
 
-function NewProductFields({ store, categories }: NewProductFieldsProps) {
+function NewProductFields({
+  store,
+  categories,
+  suppliers,
+}: NewProductFieldsProps) {
   const t = useTranslations("ProductForm");
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -87,6 +125,7 @@ function NewProductFields({ store, categories }: NewProductFieldsProps) {
     categories.find((category) => category.slug === categorySlug) ??
     categories[0];
   const [name, setName] = React.useState("");
+  const [supplierId, setSupplierId] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [attributes, setAttributes] = React.useState<AttributeDraft>(() =>
     defaultAttributes(selected?.attributes ?? []),
@@ -151,6 +190,7 @@ function NewProductFields({ store, categories }: NewProductFieldsProps) {
           name: name.trim(),
           description,
           attributes: attributesPayload(selected.attributes, attributes),
+          ...(supplierId ? { supplier: Number(supplierId) } : {}),
           variants: variants.map((variant) => ({
             option_values: variant.optionValues,
             price: variant.price,
@@ -203,6 +243,24 @@ function NewProductFields({ store, categories }: NewProductFieldsProps) {
                 {category.name}
               </option>
             ))}
+          </select>
+        </label>
+
+        <label className="grid gap-1 text-sm font-medium">
+          {t("supplier")}
+          <select
+            className="rounded-lg border border-border bg-background p-2 text-sm"
+            value={supplierId}
+            onChange={(event) => setSupplierId(event.target.value)}
+          >
+            <option value="">{t("supplierDefault")}</option>
+            {suppliers
+              .filter((supplier) => supplier.name !== PLACEHOLDER_SUPPLIER)
+              .map((supplier) => (
+                <option key={supplier.id} value={supplier.id}>
+                  {supplier.name}
+                </option>
+              ))}
           </select>
         </label>
 
