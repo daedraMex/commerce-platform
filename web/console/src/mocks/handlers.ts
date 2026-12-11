@@ -4,11 +4,15 @@ import type {
   CarouselImage,
   Category,
   Me,
+  PatchedStaffProductUpdate,
   PhotoSubmission,
   ProductImage,
+  StaffCategory,
   StaffProduct,
+  StaffProductCreate,
   StaffProductDetail,
   StaffVariant,
+  StaffVariantInput,
   TokenPairResponse,
 } from "@commerce-platform/api-client";
 
@@ -129,7 +133,10 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
   },
 ];
 
-export const PRODUCT_VARIANTS: Record<number, StaffVariant[]> = {
+export const PRODUCT_VARIANTS: Record<
+  number,
+  Array<{ sku: string; price: string }>
+> = {
   12: [
     { sku: "FRZ-00001-IND", price: "399.00" },
     { sku: "FRZ-00001-MAT", price: "499.00" },
@@ -163,6 +170,247 @@ const PHOTO_PRODUCTS_BY_STORE: Record<string, MockPhotoProduct[]> = {
   anime: PHOTO_PRODUCTS,
   home: HOME_PHOTO_PRODUCTS,
 };
+
+const STAFF_CATEGORIES_BY_STORE: Record<string, StaffCategory[]> = {
+  anime: [
+    {
+      name: "Frazada",
+      slug: "frazada",
+      sku_code: "FRZ",
+      shape: "rectangle",
+      options: [
+        {
+          code: "size",
+          label: "Tamaño",
+          values: [
+            { code: "IND", label: "Individual" },
+            { code: "MAT", label: "Matrimonial" },
+            { code: "KING", label: "King" },
+          ],
+        },
+      ],
+      attributes: [
+        {
+          code: "material",
+          label: "Material",
+          type: "text",
+          choices: [],
+          required: true,
+        },
+      ],
+    },
+    {
+      name: "Llavero Demon Slayer",
+      slug: "llavero-demon-slayer",
+      sku_code: "LDS",
+      shape: "contour",
+      options: [
+        {
+          code: "presentation",
+          label: "Presentación",
+          values: [
+            { code: "PZA", label: "Pieza", pieces: 1 },
+            { code: "MDC", label: "Media docena", pieces: 6 },
+          ],
+        },
+        {
+          code: "character",
+          label: "Personaje",
+          values: [
+            { code: "TANJIRO", label: "Tanjiro" },
+            { code: "NEZUKO", label: "Nezuko" },
+            { code: "MIX", label: "Surtido" },
+          ],
+        },
+      ],
+      attributes: [],
+    },
+  ],
+  home: [
+    {
+      name: "Frazada",
+      slug: "frazada",
+      sku_code: "FRZ",
+      shape: "rectangle",
+      options: [
+        {
+          code: "size",
+          label: "Tamaño",
+          values: [
+            { code: "IND", label: "Individual" },
+            { code: "MAT", label: "Matrimonial" },
+          ],
+        },
+      ],
+      attributes: [],
+    },
+  ],
+};
+
+type MockAttribute = {
+  code: string;
+  label: string;
+  type: string;
+  value: unknown;
+};
+
+type StaffProductState = {
+  overrides: Map<number, Partial<MockProductDetail>>;
+  variants: Map<number, StaffVariant[]>;
+  designs: Map<number, number>;
+  created: Record<string, MockPhotoProduct[]>;
+  nextProductId: number;
+  nextVariantId: number;
+  nextDesignNumber: number;
+};
+
+function initialStaffState(): StaffProductState {
+  return {
+    overrides: new Map(),
+    variants: new Map(),
+    designs: new Map(),
+    created: { anime: [], home: [] },
+    nextProductId: 100,
+    nextVariantId: 9000,
+    nextDesignNumber: 10,
+  };
+}
+
+let staffState = initialStaffState();
+
+function resetStaffMockState(): void {
+  staffState = initialStaffState();
+}
+
+function staffCategoriesFor(store: string): StaffCategory[] {
+  return STAFF_CATEGORIES_BY_STORE[store] ?? [];
+}
+
+function staffProductsFor(store: string): MockPhotoProduct[] {
+  return [
+    ...(PHOTO_PRODUCTS_BY_STORE[store] ?? []),
+    ...(staffState.created[store] ?? []),
+  ];
+}
+
+function applyProductOverride(product: MockPhotoProduct): MockPhotoProduct {
+  const override = staffState.overrides.get(product.id) ?? {};
+  return {
+    ...product,
+    ...(override.name !== undefined ? { name: override.name } : {}),
+    ...(override.is_active !== undefined
+      ? { is_active: override.is_active }
+      : {}),
+    ...(override.needs_main_image !== undefined
+      ? { needs_main_image: override.needs_main_image }
+      : {}),
+  };
+}
+
+function variantsForProduct(productId: number): StaffVariant[] {
+  const stored = staffState.variants.get(productId);
+  if (stored) {
+    return stored;
+  }
+  return (PRODUCT_VARIANTS[productId] ?? []).map((variant, index) => ({
+    id: 4000 + productId * 10 + index,
+    sku: variant.sku,
+    option_values: {},
+    options: [],
+    price: variant.price,
+    compare_at_price: null,
+    cost: "0.00",
+    is_active: true,
+  }));
+}
+
+function activeVariants(productId: number): StaffVariant[] {
+  return variantsForProduct(productId).filter((variant) => variant.is_active);
+}
+
+function designNumberFor(productId: number): number {
+  const stored = staffState.designs.get(productId);
+  if (stored !== undefined) {
+    return stored;
+  }
+  const sku = variantsForProduct(productId)[0]?.sku ?? "";
+  const parsed = Number(sku.split("-")[1]);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+}
+
+function findStaffProduct(store: string, id: number): MockPhotoProduct | undefined {
+  return staffProductsFor(store).find((product) => product.id === id);
+}
+
+function attributesFrom(
+  store: string,
+  slug: string,
+  values: Record<string, unknown> | undefined,
+): MockAttribute[] {
+  const category = staffCategoriesFor(store).find(
+    (candidate) => candidate.slug === slug,
+  );
+  if (!category) {
+    return [];
+  }
+  return category.attributes
+    .filter((definition) => values && definition.code in values)
+    .map((definition) => ({
+      code: definition.code,
+      label: definition.label,
+      type: definition.type,
+      value: values?.[definition.code],
+    }));
+}
+
+function buildMockSku(
+  store: string,
+  slug: string,
+  designNumber: number,
+  optionValues: Record<string, string>,
+): string {
+  const category = staffCategoriesFor(store).find(
+    (candidate) => candidate.slug === slug,
+  );
+  const parts = [category?.sku_code ?? "MOCK", String(designNumber).padStart(5, "0")];
+  const codes = (category?.options ?? []).map(
+    (option) => optionValues[option.code] ?? "",
+  );
+  if (codes.length > 0) {
+    parts.push(codes.join("-"));
+  }
+  return parts.join("-");
+}
+
+function makeVariant(
+  store: string,
+  slug: string,
+  designNumber: number,
+  input: StaffVariantInput,
+): StaffVariant {
+  const id = staffState.nextVariantId;
+  staffState.nextVariantId += 1;
+  return {
+    id,
+    sku: buildMockSku(store, slug, designNumber, input.option_values),
+    option_values: input.option_values,
+    options: [],
+    price: input.price,
+    compare_at_price: input.compare_at_price ?? null,
+    cost: input.cost ?? "0.00",
+    is_active: true,
+  };
+}
+
+function productDetail(product: MockPhotoProduct): MockProductDetail {
+  const override = staffState.overrides.get(product.id) ?? {};
+  return {
+    ...applyProductOverride(product),
+    description: override.description ?? "",
+    attributes: (override.attributes as MockAttribute[] | undefined) ?? [],
+    variants: activeVariants(product.id),
+  } as MockProductDetail;
+}
 
 function normalize(text: string): string {
   return text
@@ -440,6 +688,7 @@ let state = initialState();
 export function resetMockState(): void {
   state = initialState();
   resetPhotoMockState();
+  resetStaffMockState();
 }
 
 export function currentMockState(): Readonly<MockState> {
@@ -1039,6 +1288,7 @@ export const handlers = [
       memberships:
         email === NO_MEMBERSHIP_EMAIL ? [] : membershipsFor(email),
     };
+    resetStaffMockState();
 
     return HttpResponse.json(tokenPair());
   }),
@@ -1096,6 +1346,30 @@ export const handlers = [
     return HttpResponse.json(PHOTO_CATEGORIES);
   }),
 
+  http.get("*/api/v1/staff/categories/", ({ request }) => {
+    if (!authorized(request)) {
+      return problem(
+        401,
+        "not_authenticated",
+        "Authentication credentials were not provided.",
+      );
+    }
+
+    const store = request.headers.get("X-Store");
+    if (!store) {
+      return problem(
+        400,
+        "store_header_missing",
+        "The X-Store header is required.",
+      );
+    }
+    if (!STAFF_CATEGORIES_BY_STORE[store]) {
+      return problem(400, "store_not_found", "No store matches this slug.");
+    }
+
+    return HttpResponse.json(staffCategoriesFor(store));
+  }),
+
   http.get("*/api/v1/staff/products/:id/", ({ request, params }) => {
     if (!authorized(request)) {
       return problem(
@@ -1106,7 +1380,6 @@ export const handlers = [
     }
 
     const store = request.headers.get("X-Store");
-    const storeProducts = store ? PHOTO_PRODUCTS_BY_STORE[store] : undefined;
     if (!store) {
       return problem(
         400,
@@ -1114,16 +1387,14 @@ export const handlers = [
         "The X-Store header is required.",
       );
     }
-    if (!storeProducts) {
+    if (!PHOTO_PRODUCTS_BY_STORE[store]) {
       return problem(400, "store_not_found", "No store matches this slug.");
     }
 
     const url = new URL(request.url);
     const includeInactive =
       url.searchParams.get("include_inactive") === "true";
-    const product = storeProducts.find(
-      (item) => item.id === Number(params.id),
-    );
+    const product = findStaffProduct(store, Number(params.id));
     if (!product || (!product.is_active && !includeInactive)) {
       return problem(
         404,
@@ -1132,12 +1403,271 @@ export const handlers = [
       );
     }
 
-    const detail: MockProductDetail = {
-      ...product,
-      variants: PRODUCT_VARIANTS[product.id] ?? [],
-    };
-    return HttpResponse.json(detail);
+    return HttpResponse.json(productDetail(product));
   }),
+
+  http.post("*/api/v1/staff/products/", async ({ request }) => {
+    if (!authorized(request)) {
+      return problem(
+        401,
+        "not_authenticated",
+        "Authentication credentials were not provided.",
+      );
+    }
+
+    const store = request.headers.get("X-Store");
+    if (!store) {
+      return problem(
+        400,
+        "store_header_missing",
+        "The X-Store header is required.",
+      );
+    }
+    if (!PHOTO_PRODUCTS_BY_STORE[store]) {
+      return problem(400, "store_not_found", "No store matches this slug.");
+    }
+
+    let body: StaffProductCreate;
+    try {
+      body = (await request.json()) as StaffProductCreate;
+    } catch {
+      return problem(400, "validation_error", "The body must be JSON.");
+    }
+
+    const categories = staffCategoriesFor(store);
+    const category = categories.find((item) => item.slug === body.category);
+    if (!category) {
+      return problem(
+        400,
+        "validation_error",
+        "No active category matches that slug in this store.",
+      );
+    }
+
+    const id = staffState.nextProductId;
+    staffState.nextProductId += 1;
+    const designNumber = staffState.nextDesignNumber;
+    staffState.nextDesignNumber += 1;
+    staffState.designs.set(id, designNumber);
+
+    const slugBase = normalize(body.name).replace(/[^a-z0-9]+/g, "-");
+    const product: MockPhotoProduct = {
+      id,
+      name: body.name,
+      slug: slugBase || `product-${id}`,
+      category: { name: category.name, slug: category.slug },
+      is_active: true,
+      needs_main_image: true,
+      main_image: null,
+    };
+    staffState.created[store].push(product);
+    staffState.overrides.set(id, {
+      description: body.description ?? "",
+      attributes: attributesFrom(store, category.slug, body.attributes),
+    });
+    staffState.variants.set(
+      id,
+      body.variants.map((variant) =>
+        makeVariant(store, category.slug, designNumber, variant),
+      ),
+    );
+
+    return HttpResponse.json(productDetail(product), { status: 201 });
+  }),
+
+  http.patch(
+    "*/api/v1/staff/products/:id/",
+    async ({ request, params }) => {
+      if (!authorized(request)) {
+        return problem(
+          401,
+          "not_authenticated",
+          "Authentication credentials were not provided.",
+        );
+      }
+
+      const store = request.headers.get("X-Store");
+      if (!store) {
+        return problem(
+          400,
+          "store_header_missing",
+          "The X-Store header is required.",
+        );
+      }
+      if (!PHOTO_PRODUCTS_BY_STORE[store]) {
+        return problem(400, "store_not_found", "No store matches this slug.");
+      }
+
+      const product = findStaffProduct(store, Number(params.id));
+      if (!product) {
+        return problem(
+          404,
+          "not_found",
+          "No product matches this id in this store.",
+        );
+      }
+
+      let body: PatchedStaffProductUpdate;
+      try {
+        body = (await request.json()) as PatchedStaffProductUpdate;
+      } catch {
+        return problem(400, "validation_error", "The body must be JSON.");
+      }
+
+      const current = staffState.overrides.get(product.id) ?? {};
+      const override: {
+        name?: string;
+        description?: string;
+        is_active?: boolean;
+        attributes?: MockAttribute[];
+      } = {
+        name: current.name,
+        description: current.description,
+        is_active: current.is_active,
+        attributes: current.attributes as MockAttribute[] | undefined,
+      };
+      if (body.name !== undefined) {
+        override.name = body.name;
+      }
+      if (body.description !== undefined) {
+        override.description = body.description;
+      }
+      if (body.is_active !== undefined) {
+        override.is_active = body.is_active;
+      }
+      if (body.attributes !== undefined) {
+        override.attributes = attributesFrom(
+          store,
+          product.category.slug,
+          body.attributes,
+        );
+      }
+      staffState.overrides.set(product.id, override);
+
+      if (body.variants) {
+        const updates = body.variants;
+        staffState.variants.set(
+          product.id,
+          variantsForProduct(product.id).map((variant) => {
+            const update = updates.find((item) => item.id === variant.id);
+            if (!update) {
+              return variant;
+            }
+            return {
+              ...variant,
+              ...(update.price !== undefined ? { price: update.price } : {}),
+              ...(update.cost !== undefined ? { cost: update.cost } : {}),
+              ...(update.compare_at_price !== undefined
+                ? { compare_at_price: update.compare_at_price }
+                : {}),
+            };
+          }),
+        );
+      }
+
+      return HttpResponse.json(productDetail(product));
+    },
+  ),
+
+  http.post(
+    "*/api/v1/staff/products/:id/variants/",
+    async ({ request, params }) => {
+      if (!authorized(request)) {
+        return problem(
+          401,
+          "not_authenticated",
+          "Authentication credentials were not provided.",
+        );
+      }
+
+      const store = request.headers.get("X-Store");
+      if (!store) {
+        return problem(
+          400,
+          "store_header_missing",
+          "The X-Store header is required.",
+        );
+      }
+      if (!PHOTO_PRODUCTS_BY_STORE[store]) {
+        return problem(400, "store_not_found", "No store matches this slug.");
+      }
+
+      const product = findStaffProduct(store, Number(params.id));
+      if (!product) {
+        return problem(
+          404,
+          "not_found",
+          "No product matches this id in this store.",
+        );
+      }
+
+      let body: StaffVariantInput;
+      try {
+        body = (await request.json()) as StaffVariantInput;
+      } catch {
+        return problem(400, "validation_error", "The body must be JSON.");
+      }
+
+      const variant = makeVariant(
+        store,
+        product.category.slug,
+        designNumberFor(product.id),
+        body,
+      );
+      staffState.variants.set(product.id, [
+        ...variantsForProduct(product.id),
+        variant,
+      ]);
+
+      return HttpResponse.json(productDetail(product), { status: 201 });
+    },
+  ),
+
+  http.post(
+    "*/api/v1/staff/products/:id/variants/:variantId/deactivate/",
+    ({ request, params }) => {
+      if (!authorized(request)) {
+        return problem(
+          401,
+          "not_authenticated",
+          "Authentication credentials were not provided.",
+        );
+      }
+
+      const store = request.headers.get("X-Store");
+      if (!store) {
+        return problem(
+          400,
+          "store_header_missing",
+          "The X-Store header is required.",
+        );
+      }
+      if (!PHOTO_PRODUCTS_BY_STORE[store]) {
+        return problem(400, "store_not_found", "No store matches this slug.");
+      }
+
+      const product = findStaffProduct(store, Number(params.id));
+      if (!product) {
+        return problem(
+          404,
+          "not_found",
+          "No product matches this id in this store.",
+        );
+      }
+
+      const variantId = Number(params.variantId);
+      staffState.variants.set(
+        product.id,
+        variantsForProduct(product.id).map((variant) =>
+          variant.id === variantId
+            ? { ...variant, is_active: false }
+            : variant,
+        ),
+      );
+
+      return HttpResponse.json(productDetail(product));
+    },
+  ),
 
   http.get("*/api/v1/staff/products/", ({ request }) => {
     if (!authorized(request)) {
@@ -1149,7 +1679,6 @@ export const handlers = [
     }
 
     const store = request.headers.get("X-Store");
-    const storeProducts = store ? PHOTO_PRODUCTS_BY_STORE[store] : undefined;
     if (!store) {
       return problem(
         400,
@@ -1157,10 +1686,12 @@ export const handlers = [
         "The X-Store header is required.",
       );
     }
-    if (!storeProducts) {
+    if (!PHOTO_PRODUCTS_BY_STORE[store]) {
       return problem(400, "store_not_found", "No store matches this slug.");
     }
 
-    return HttpResponse.json(photoProductsPage(request, storeProducts));
+    return HttpResponse.json(
+      photoProductsPage(request, staffProductsFor(store).map(applyProductOverride)),
+    );
   }),
 ];

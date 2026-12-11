@@ -10,6 +10,7 @@ export type PhotoUploadRequest = {
   file: File;
   kind: KindEnum;
   targetProductId?: number | null;
+  photographedVariantId?: number | null;
   idempotencyKey: string;
   lightCorrection: boolean;
   corners?: NormalizedQuad;
@@ -28,6 +29,12 @@ export function buildPhotoUploadForm(input: PhotoUploadRequest): FormData {
   body.append("kind", input.kind);
   if (input.targetProductId !== undefined && input.targetProductId !== null) {
     body.append("target_product", String(input.targetProductId));
+  }
+  if (
+    input.photographedVariantId !== undefined &&
+    input.photographedVariantId !== null
+  ) {
+    body.append("photographed_variant", String(input.photographedVariantId));
   }
   body.append("light_correction", String(input.lightCorrection));
   if (input.corners) {

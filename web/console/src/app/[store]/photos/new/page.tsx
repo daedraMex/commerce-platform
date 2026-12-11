@@ -25,13 +25,22 @@ export default async function NewPhotoPage({
   const t = await getTranslations("Photos");
   const kind = firstValue(query.kind);
   const productId = Number(firstValue(query.product));
+  const variantId = Number(firstValue(query.variant));
 
   let content: React.ReactNode;
 
   if (kind === "group") {
     content = <GroupPhotoFlow store={store} />;
   } else if (Number.isInteger(productId) && productId > 0) {
-    content = <IndividualPhotoFlow store={store} productId={productId} />;
+    content = (
+      <IndividualPhotoFlow
+        store={store}
+        productId={productId}
+        variantId={
+          Number.isInteger(variantId) && variantId > 0 ? variantId : null
+        }
+      />
+    );
   } else {
     content = (
       <main data-store={store} className="mx-auto w-full max-w-md p-3 sm:p-4">

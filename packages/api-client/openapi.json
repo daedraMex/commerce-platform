@@ -429,6 +429,31 @@
         ],
         "type": "object"
       },
+      "PatchedStaffProductUpdate": {
+        "properties": {
+          "attributes": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "description": {
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/StaffVariantUpdate"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "PhotoCrop": {
         "description": "The crop rectangle, from a JSON object or its multipart string.",
         "properties": {
@@ -935,6 +960,124 @@
         },
         "type": "object"
       },
+      "StaffAttributeDefinition": {
+        "properties": {
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "choices",
+          "code",
+          "label",
+          "required",
+          "type"
+        ],
+        "type": "object"
+      },
+      "StaffCategory": {
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/StaffAttributeDefinition"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/StaffOption"
+            },
+            "type": "array"
+          },
+          "shape": {
+            "type": "string"
+          },
+          "sku_code": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attributes",
+          "name",
+          "options",
+          "shape",
+          "sku_code",
+          "slug"
+        ],
+        "type": "object"
+      },
+      "StaffOption": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/StaffOptionValue"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "values"
+        ],
+        "type": "object"
+      },
+      "StaffOptionValue": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "height_cm": {
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pieces": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "width_cm": {
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "type": "object"
+      },
       "StaffProduct": {
         "properties": {
           "category": {
@@ -976,10 +1119,51 @@
         ],
         "type": "object"
       },
+      "StaffProductCreate": {
+        "properties": {
+          "attributes": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/StaffVariantInput"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "category",
+          "name",
+          "variants"
+        ],
+        "type": "object"
+      },
       "StaffProductDetail": {
         "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/Attribute"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
           "category": {
             "$ref": "#/components/schemas/CategorySummary"
+          },
+          "description": {
+            "type": "string"
           },
           "id": {
             "type": "integer"
@@ -1014,7 +1198,9 @@
           }
         },
         "required": [
+          "attributes",
           "category",
+          "description",
           "id",
           "is_active",
           "main_image",
@@ -1027,6 +1213,34 @@
       },
       "StaffVariant": {
         "properties": {
+          "compare_at_price": {
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+            "type": "string"
+          },
+          "cost": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "option_values": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/VariantOption"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
           "price": {
             "format": "decimal",
             "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
@@ -1037,8 +1251,73 @@
           }
         },
         "required": [
+          "compare_at_price",
+          "cost",
+          "id",
+          "is_active",
+          "option_values",
+          "options",
           "price",
           "sku"
+        ],
+        "type": "object"
+      },
+      "StaffVariantInput": {
+        "properties": {
+          "compare_at_price": {
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+            "type": "string"
+          },
+          "cost": {
+            "default": "0.00",
+            "format": "decimal",
+            "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+            "type": "string"
+          },
+          "option_values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "price": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "option_values",
+          "price"
+        ],
+        "type": "object"
+      },
+      "StaffVariantUpdate": {
+        "properties": {
+          "compare_at_price": {
+            "format": "decimal",
+            "nullable": true,
+            "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+            "type": "string"
+          },
+          "cost": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "price": {
+            "format": "decimal",
+            "pattern": "^-?\\d{0,8}(?:\\.\\d{0,2})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -2454,6 +2733,198 @@
           }
         ],
         "summary": "Your account and store memberships",
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/staff/categories/": {
+      "get": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_staff_categories_list",
+        "parameters": [
+          {
+            "description": "Slug of the store the request is scoped to, such as home.",
+            "in": "header",
+            "name": "X-Store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "KeychainCategory": {
+                    "summary": "Keychain category",
+                    "value": [
+                      [
+                        {
+                          "attributes": [
+                            {
+                              "choices": [],
+                              "code": "material",
+                              "label": "Material",
+                              "required": true,
+                              "type": "text"
+                            }
+                          ],
+                          "name": "Llavero Demon Slayer",
+                          "options": [
+                            {
+                              "code": "presentation",
+                              "label": "Presentation",
+                              "values": [
+                                {
+                                  "code": "PZA",
+                                  "label": "Piece",
+                                  "pieces": 1
+                                },
+                                {
+                                  "code": "MDC",
+                                  "label": "Half dozen",
+                                  "pieces": 6
+                                }
+                              ]
+                            },
+                            {
+                              "code": "character",
+                              "label": "Character",
+                              "values": [
+                                {
+                                  "code": "TANJIRO",
+                                  "label": "Tanjiro"
+                                },
+                                {
+                                  "code": "MIX",
+                                  "label": "Assorted"
+                                }
+                              ]
+                            }
+                          ],
+                          "shape": "contour",
+                          "sku_code": "LDS",
+                          "slug": "llavero-demon-slayer"
+                        }
+                      ]
+                    ]
+                  }
+                },
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffCategory"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The store's active categories with the option values, pieces and attributes the product entry screen needs."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotAuthenticated": {
+                    "summary": "not_authenticated",
+                    "value": {
+                      "code": "not_authenticated",
+                      "detail": "Authentication credentials were not provided.",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  },
+                  "TokenInvalid": {
+                    "summary": "token_invalid",
+                    "value": {
+                      "code": "token_invalid",
+                      "detail": "Given token not valid for any token type",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication credentials were not provided. Given token not valid for any token type"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "PermissionDenied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "code": "permission_denied",
+                      "detail": "You do not have permission to manage the catalog.",
+                      "status": 403,
+                      "title": "Forbidden",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "You do not have permission to manage the catalog."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          }
+        ],
         "tags": [
           "api"
         ]
@@ -4915,6 +5386,283 @@
         "tags": [
           "api"
         ]
+      },
+      "post": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_staff_products_create",
+        "parameters": [
+          {
+            "description": "Slug of the store the request is scoped to, such as home.",
+            "in": "header",
+            "name": "X-Store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only products in the category with this slug.",
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "With true, also return inactive products. It is omitted by the photo workflow, which only works on active products.",
+            "in": "query",
+            "name": "include_inactive",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "With true, only products without an active main image; with false, only products with one.",
+            "in": "query",
+            "name": "needs_main_image",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only products whose name contains this text, ignoring case and accents.",
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffProductCreate"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffProductCreate"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffProductCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "StaffProductDetail": {
+                    "summary": "Staff product detail",
+                    "value": {
+                      "attributes": [
+                        {
+                          "code": "material",
+                          "label": "Material",
+                          "type": "text",
+                          "value": "Flannel premier"
+                        }
+                      ],
+                      "category": {
+                        "name": "Frazada",
+                        "slug": "frazada"
+                      },
+                      "description": "Sublimated flannel blanket.",
+                      "id": 12,
+                      "is_active": true,
+                      "main_image": {
+                        "alt_text": "Blue flannel blanket with a moon pattern",
+                        "height": 800,
+                        "medium_url": "https://media.example.com/stores/1/media/renditions/abc123-800w-v1.webp",
+                        "position": 1,
+                        "role": "main",
+                        "thumbnail_url": "https://media.example.com/stores/1/media/renditions/abc123-320w-v1.webp",
+                        "url": "https://media.example.com/stores/1/media/abc123.jpg",
+                        "variant": null,
+                        "width": 1200
+                      },
+                      "name": "Frazada Térmica",
+                      "needs_main_image": false,
+                      "slug": "frazada-termica",
+                      "variants": [
+                        {
+                          "compare_at_price": null,
+                          "cost": "200.00",
+                          "id": 31,
+                          "is_active": true,
+                          "option_values": {
+                            "size": "IND"
+                          },
+                          "options": [
+                            {
+                              "code": "size",
+                              "label": "Size",
+                              "value": {
+                                "code": "MAT",
+                                "height_cm": 160.0,
+                                "label": "Matrimonial",
+                                "width_cm": 210.0
+                              }
+                            }
+                          ],
+                          "price": "399.00",
+                          "sku": "FRZ-00001-IND"
+                        },
+                        {
+                          "compare_at_price": "699.00",
+                          "cost": "200.00",
+                          "id": 32,
+                          "is_active": true,
+                          "option_values": {
+                            "size": "MAT"
+                          },
+                          "options": [
+                            {
+                              "code": "size",
+                              "label": "Size",
+                              "value": {
+                                "code": "MAT",
+                                "height_cm": 160.0,
+                                "label": "Matrimonial",
+                                "width_cm": 210.0
+                              }
+                            }
+                          ],
+                          "price": "499.00",
+                          "sku": "FRZ-00001-MAT"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/StaffProductDetail"
+                }
+              }
+            },
+            "description": "The created product with its generated variant SKUs, ready for its photos."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "ValidationError": {
+                    "summary": "validation_error",
+                    "value": {
+                      "code": "validation_error",
+                      "detail": "Validation failed.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header. Validation failed."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotAuthenticated": {
+                    "summary": "not_authenticated",
+                    "value": {
+                      "code": "not_authenticated",
+                      "detail": "Authentication credentials were not provided.",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  },
+                  "TokenInvalid": {
+                    "summary": "token_invalid",
+                    "value": {
+                      "code": "token_invalid",
+                      "detail": "Given token not valid for any token type",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication credentials were not provided. Given token not valid for any token type"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "PermissionDenied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "code": "permission_denied",
+                      "detail": "You do not have permission to manage the catalog.",
+                      "status": 403,
+                      "title": "Forbidden",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "You do not have permission to manage the catalog."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          }
+        ],
+        "tags": [
+          "api"
+        ]
       }
     },
     "/api/v1/staff/products/{id}/": {
@@ -4956,10 +5704,19 @@
                   "StaffProductDetail": {
                     "summary": "Staff product detail",
                     "value": {
+                      "attributes": [
+                        {
+                          "code": "material",
+                          "label": "Material",
+                          "type": "text",
+                          "value": "Flannel premier"
+                        }
+                      ],
                       "category": {
                         "name": "Frazada",
                         "slug": "frazada"
                       },
+                      "description": "Sublimated flannel blanket.",
                       "id": 12,
                       "is_active": true,
                       "main_image": {
@@ -4978,10 +5735,48 @@
                       "slug": "frazada-termica",
                       "variants": [
                         {
+                          "compare_at_price": null,
+                          "cost": "200.00",
+                          "id": 31,
+                          "is_active": true,
+                          "option_values": {
+                            "size": "IND"
+                          },
+                          "options": [
+                            {
+                              "code": "size",
+                              "label": "Size",
+                              "value": {
+                                "code": "MAT",
+                                "height_cm": 160.0,
+                                "label": "Matrimonial",
+                                "width_cm": 210.0
+                              }
+                            }
+                          ],
                           "price": "399.00",
                           "sku": "FRZ-00001-IND"
                         },
                         {
+                          "compare_at_price": "699.00",
+                          "cost": "200.00",
+                          "id": 32,
+                          "is_active": true,
+                          "option_values": {
+                            "size": "MAT"
+                          },
+                          "options": [
+                            {
+                              "code": "size",
+                              "label": "Size",
+                              "value": {
+                                "code": "MAT",
+                                "height_cm": 160.0,
+                                "label": "Matrimonial",
+                                "width_cm": 210.0
+                              }
+                            }
+                          ],
                           "price": "499.00",
                           "sku": "FRZ-00001-MAT"
                         }
@@ -5037,6 +5832,288 @@
               }
             },
             "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotAuthenticated": {
+                    "summary": "not_authenticated",
+                    "value": {
+                      "code": "not_authenticated",
+                      "detail": "Authentication credentials were not provided.",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  },
+                  "TokenInvalid": {
+                    "summary": "token_invalid",
+                    "value": {
+                      "code": "token_invalid",
+                      "detail": "Given token not valid for any token type",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication credentials were not provided. Given token not valid for any token type"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "PermissionDenied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "code": "permission_denied",
+                      "detail": "You do not have permission to manage the catalog.",
+                      "status": 403,
+                      "title": "Forbidden",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "You do not have permission to manage the catalog."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotFound": {
+                    "summary": "not_found",
+                    "value": {
+                      "code": "not_found",
+                      "detail": "No product matches this id in this store.",
+                      "status": 404,
+                      "title": "Not Found",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No product matches this id in this store."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          }
+        ],
+        "tags": [
+          "api"
+        ]
+      },
+      "patch": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_staff_products_partial_update",
+        "parameters": [
+          {
+            "description": "Slug of the store the request is scoped to, such as home.",
+            "in": "header",
+            "name": "X-Store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "With true, also return inactive products. It is omitted by the photo workflow, which only works on active products.",
+            "in": "query",
+            "name": "include_inactive",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedStaffProductUpdate"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedStaffProductUpdate"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedStaffProductUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "StaffProductDetail": {
+                    "summary": "Staff product detail",
+                    "value": {
+                      "attributes": [
+                        {
+                          "code": "material",
+                          "label": "Material",
+                          "type": "text",
+                          "value": "Flannel premier"
+                        }
+                      ],
+                      "category": {
+                        "name": "Frazada",
+                        "slug": "frazada"
+                      },
+                      "description": "Sublimated flannel blanket.",
+                      "id": 12,
+                      "is_active": true,
+                      "main_image": {
+                        "alt_text": "Blue flannel blanket with a moon pattern",
+                        "height": 800,
+                        "medium_url": "https://media.example.com/stores/1/media/renditions/abc123-800w-v1.webp",
+                        "position": 1,
+                        "role": "main",
+                        "thumbnail_url": "https://media.example.com/stores/1/media/renditions/abc123-320w-v1.webp",
+                        "url": "https://media.example.com/stores/1/media/abc123.jpg",
+                        "variant": null,
+                        "width": 1200
+                      },
+                      "name": "Frazada Térmica",
+                      "needs_main_image": false,
+                      "slug": "frazada-termica",
+                      "variants": [
+                        {
+                          "compare_at_price": null,
+                          "cost": "200.00",
+                          "id": 31,
+                          "is_active": true,
+                          "option_values": {
+                            "size": "IND"
+                          },
+                          "options": [
+                            {
+                              "code": "size",
+                              "label": "Size",
+                              "value": {
+                                "code": "MAT",
+                                "height_cm": 160.0,
+                                "label": "Matrimonial",
+                                "width_cm": 210.0
+                              }
+                            }
+                          ],
+                          "price": "399.00",
+                          "sku": "FRZ-00001-IND"
+                        },
+                        {
+                          "compare_at_price": "699.00",
+                          "cost": "200.00",
+                          "id": 32,
+                          "is_active": true,
+                          "option_values": {
+                            "size": "MAT"
+                          },
+                          "options": [
+                            {
+                              "code": "size",
+                              "label": "Size",
+                              "value": {
+                                "code": "MAT",
+                                "height_cm": 160.0,
+                                "label": "Matrimonial",
+                                "width_cm": 210.0
+                              }
+                            }
+                          ],
+                          "price": "499.00",
+                          "sku": "FRZ-00001-MAT"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/StaffProductDetail"
+                }
+              }
+            },
+            "description": "The edited product with its active variants and generated SKUs."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "ValidationError": {
+                    "summary": "validation_error",
+                    "value": {
+                      "code": "validation_error",
+                      "detail": "Validation failed.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header. Validation failed."
           },
           "401": {
             "content": {
@@ -5487,6 +6564,530 @@
               }
             },
             "description": "No product matches this id in this store."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          }
+        ],
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/staff/products/{id}/variants/": {
+      "post": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_staff_products_variants_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffVariantInput"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffVariantInput"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffVariantInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "StaffProductDetail": {
+                    "summary": "Staff product detail",
+                    "value": {
+                      "attributes": [
+                        {
+                          "code": "material",
+                          "label": "Material",
+                          "type": "text",
+                          "value": "Flannel premier"
+                        }
+                      ],
+                      "category": {
+                        "name": "Frazada",
+                        "slug": "frazada"
+                      },
+                      "description": "Sublimated flannel blanket.",
+                      "id": 12,
+                      "is_active": true,
+                      "main_image": {
+                        "alt_text": "Blue flannel blanket with a moon pattern",
+                        "height": 800,
+                        "medium_url": "https://media.example.com/stores/1/media/renditions/abc123-800w-v1.webp",
+                        "position": 1,
+                        "role": "main",
+                        "thumbnail_url": "https://media.example.com/stores/1/media/renditions/abc123-320w-v1.webp",
+                        "url": "https://media.example.com/stores/1/media/abc123.jpg",
+                        "variant": null,
+                        "width": 1200
+                      },
+                      "name": "Frazada Térmica",
+                      "needs_main_image": false,
+                      "slug": "frazada-termica",
+                      "variants": [
+                        {
+                          "compare_at_price": null,
+                          "cost": "200.00",
+                          "id": 31,
+                          "is_active": true,
+                          "option_values": {
+                            "size": "IND"
+                          },
+                          "options": [
+                            {
+                              "code": "size",
+                              "label": "Size",
+                              "value": {
+                                "code": "MAT",
+                                "height_cm": 160.0,
+                                "label": "Matrimonial",
+                                "width_cm": 210.0
+                              }
+                            }
+                          ],
+                          "price": "399.00",
+                          "sku": "FRZ-00001-IND"
+                        },
+                        {
+                          "compare_at_price": "699.00",
+                          "cost": "200.00",
+                          "id": 32,
+                          "is_active": true,
+                          "option_values": {
+                            "size": "MAT"
+                          },
+                          "options": [
+                            {
+                              "code": "size",
+                              "label": "Size",
+                              "value": {
+                                "code": "MAT",
+                                "height_cm": 160.0,
+                                "label": "Matrimonial",
+                                "width_cm": 210.0
+                              }
+                            }
+                          ],
+                          "price": "499.00",
+                          "sku": "FRZ-00001-MAT"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/StaffProductDetail"
+                }
+              }
+            },
+            "description": "The product with the added variant and its generated SKU."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "ValidationError": {
+                    "summary": "validation_error",
+                    "value": {
+                      "code": "validation_error",
+                      "detail": "Validation failed.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header. Validation failed."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotAuthenticated": {
+                    "summary": "not_authenticated",
+                    "value": {
+                      "code": "not_authenticated",
+                      "detail": "Authentication credentials were not provided.",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  },
+                  "TokenInvalid": {
+                    "summary": "token_invalid",
+                    "value": {
+                      "code": "token_invalid",
+                      "detail": "Given token not valid for any token type",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication credentials were not provided. Given token not valid for any token type"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "PermissionDenied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "code": "permission_denied",
+                      "detail": "You do not have permission to manage the catalog.",
+                      "status": 403,
+                      "title": "Forbidden",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "You do not have permission to manage the catalog."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotFound": {
+                    "summary": "not_found",
+                    "value": {
+                      "code": "not_found",
+                      "detail": "No product matches this id in this store.",
+                      "status": 404,
+                      "title": "Not Found",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No product matches this id in this store."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          }
+        ],
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/staff/products/{id}/variants/{variant_id}/deactivate/": {
+      "post": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_staff_products_variants_deactivate_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "StaffProductDetail": {
+                    "summary": "Staff product detail",
+                    "value": {
+                      "attributes": [
+                        {
+                          "code": "material",
+                          "label": "Material",
+                          "type": "text",
+                          "value": "Flannel premier"
+                        }
+                      ],
+                      "category": {
+                        "name": "Frazada",
+                        "slug": "frazada"
+                      },
+                      "description": "Sublimated flannel blanket.",
+                      "id": 12,
+                      "is_active": true,
+                      "main_image": {
+                        "alt_text": "Blue flannel blanket with a moon pattern",
+                        "height": 800,
+                        "medium_url": "https://media.example.com/stores/1/media/renditions/abc123-800w-v1.webp",
+                        "position": 1,
+                        "role": "main",
+                        "thumbnail_url": "https://media.example.com/stores/1/media/renditions/abc123-320w-v1.webp",
+                        "url": "https://media.example.com/stores/1/media/abc123.jpg",
+                        "variant": null,
+                        "width": 1200
+                      },
+                      "name": "Frazada Térmica",
+                      "needs_main_image": false,
+                      "slug": "frazada-termica",
+                      "variants": [
+                        {
+                          "compare_at_price": null,
+                          "cost": "200.00",
+                          "id": 31,
+                          "is_active": true,
+                          "option_values": {
+                            "size": "IND"
+                          },
+                          "options": [
+                            {
+                              "code": "size",
+                              "label": "Size",
+                              "value": {
+                                "code": "MAT",
+                                "height_cm": 160.0,
+                                "label": "Matrimonial",
+                                "width_cm": 210.0
+                              }
+                            }
+                          ],
+                          "price": "399.00",
+                          "sku": "FRZ-00001-IND"
+                        },
+                        {
+                          "compare_at_price": "699.00",
+                          "cost": "200.00",
+                          "id": 32,
+                          "is_active": true,
+                          "option_values": {
+                            "size": "MAT"
+                          },
+                          "options": [
+                            {
+                              "code": "size",
+                              "label": "Size",
+                              "value": {
+                                "code": "MAT",
+                                "height_cm": 160.0,
+                                "label": "Matrimonial",
+                                "width_cm": 210.0
+                              }
+                            }
+                          ],
+                          "price": "499.00",
+                          "sku": "FRZ-00001-MAT"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/StaffProductDetail"
+                }
+              }
+            },
+            "description": "The product without the deactivated variant in its active list."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "ValidationError": {
+                    "summary": "validation_error",
+                    "value": {
+                      "code": "validation_error",
+                      "detail": "Validation failed.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header. Validation failed."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotAuthenticated": {
+                    "summary": "not_authenticated",
+                    "value": {
+                      "code": "not_authenticated",
+                      "detail": "Authentication credentials were not provided.",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  },
+                  "TokenInvalid": {
+                    "summary": "token_invalid",
+                    "value": {
+                      "code": "token_invalid",
+                      "detail": "Given token not valid for any token type",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication credentials were not provided. Given token not valid for any token type"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "PermissionDenied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "code": "permission_denied",
+                      "detail": "You do not have permission to manage the catalog.",
+                      "status": 403,
+                      "title": "Forbidden",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "You do not have permission to manage the catalog."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotFound": {
+                    "summary": "not_found",
+                    "value": {
+                      "code": "not_found",
+                      "detail": "No product or variant matches this id in this store.",
+                      "status": 404,
+                      "title": "Not Found",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No product or variant matches this id in this store."
           }
         },
         "security": [

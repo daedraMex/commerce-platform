@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, ImageOff } from "lucide-react";
+import { ArrowLeft, ImageOff, Pencil } from "lucide-react";
 
 import { useApiV1StaffProductsRetrieve } from "@commerce-platform/api-client";
 
@@ -105,7 +105,15 @@ export function ProductDetail({ store, productId }: ProductDetailProps) {
         </div>
 
         <div className="mt-3">
-          <h2 className="text-xl font-semibold tracking-tight">{item.name}</h2>
+          <div className="flex items-start justify-between gap-2">
+            <h2 className="text-xl font-semibold tracking-tight">{item.name}</h2>
+            <Button size="sm" variant="outline" asChild>
+              <Link href={`${storeHref(store, "products")}/${item.id}/edit`}>
+                <Pencil aria-hidden="true" className="size-4" />
+                {t("edit")}
+              </Link>
+            </Button>
+          </div>
           <p className="text-sm text-foreground/60">{item.category.name}</p>
           <p
             className={

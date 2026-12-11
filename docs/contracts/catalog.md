@@ -296,3 +296,35 @@ verify_catalog_import --manifest <catalog-manifest.json> [--json] [--ignore-extr
   `version`, `ok`, `stores_checked`, `mismatch_count`, and a `mismatches` list whose
   entries carry `store`, `entity`, `identity`, `kind`, `field`, `expected`, `actual` and
   `message`. `expected` and `actual` are JSON values, with decimals rendered as strings.
+
+## catalog.staff-products
+
+**Owner:** #325 (Phase 4c product entry)
+
+Staff create and edit products from Quetzal through store-scoped endpoints guarded by
+`catalog.manage` (through the Authorizer). Every call requires the `X-Store` header.
+
+- `GET /api/v1/staff/categories/` returns the store's active categories with the option
+  values (including `pieces` for a `presentation`) and the attribute schema the entry
+  screen needs. It is the staff-facing counterpart of the public category list.
+- `POST /api/v1/staff/products/` creates a product with its category, name, description,
+  attributes and one or more variants in one transaction. The request never carries a
+  SKU: each variant gets one from `build_sku` using its category's `sku_code`, the
+  product's design number and its option values. A product created here gets or reuses a
+  design for the placeholder supplier "Por definir" named after the product, so a staff
+  member never types a supplier or a SKU.
+- `PATCH /api/v1/staff/products/{id}/` edits the name, description, attributes, active
+  flag and each variant's `price`, `compare_at_price` and `cost`. The store, the category
+  and the SKU never change, and option values are not editable.
+- `POST /api/v1/staff/products/{id}/variants/` adds a variant later with its option
+  values, price and optional costs; it generates the SKU the same way.
+- `POST /api/v1/staff/products/{id}/variants/{variant_id}/deactivate/` sets
+  `is_active=false`; variants are never deleted.
+- A variant with `presentation` other than `PZA` is a pack and a variant that uses `MIX`
+  is a mixed pack, as `catalog.presentation` defines; the same rule validation rejects a
+  `MIX` piece or a product without presentation. A product without presentation has only
+  pieces.
+- The response of every write is the staff product detail, which now includes each
+  active variant's `id`, `option_values`, generated `sku`, prices, cost and active flag,
+  plus the product's description and attributes. The entry flow goes to the photo flow
+  after saving, and each variant links to its own photo submission.

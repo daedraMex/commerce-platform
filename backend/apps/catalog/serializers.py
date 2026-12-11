@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -145,8 +147,22 @@ class ProductSummarySerializer(serializers.Serializer):
 
 
 class StaffVariantSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
     sku = serializers.CharField()
+    option_values = serializers.DictField()
+    options = serializers.SerializerMethodField()
     price = serializers.DecimalField(max_digits=10, decimal_places=2)
+    compare_at_price = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        allow_null=True,
+    )
+    cost = serializers.DecimalField(max_digits=10, decimal_places=2)
+    is_active = serializers.BooleanField()
+
+    @extend_schema_field(VariantOptionSerializer(many=True))
+    def get_options(self, variant):
+        return _option_values(variant)
 
 
 class StaffProductSerializer(serializers.Serializer):
@@ -169,7 +185,13 @@ class StaffProductSerializer(serializers.Serializer):
 
 
 class StaffProductDetailSerializer(StaffProductSerializer):
+    description = serializers.CharField()
+    attributes = serializers.SerializerMethodField()
     variants = serializers.SerializerMethodField()
+
+    @extend_schema_field(AttributeSerializer(many=True))
+    def get_attributes(self, product):
+        return _attributes(product)
 
     @extend_schema_field(StaffVariantSerializer(many=True))
     def get_variants(self, product):
@@ -219,3 +241,87 @@ class ProductDetailSerializer(ProductSerializer):
     @extend_schema_field(ProductImageSerializer(many=True))
     def get_images(self, product):
         return ProductImageSerializer(product.product_media.all(), many=True).data
+
+
+class StaffOptionValueSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+    pieces = serializers.IntegerField(required=False, allow_null=True)
+    width_cm = serializers.FloatField(required=False, allow_null=True)
+    height_cm = serializers.FloatField(required=False, allow_null=True)
+
+
+class StaffOptionSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+    values = StaffOptionValueSerializer(many=True)
+
+
+class StaffAttributeDefinitionSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+    type = serializers.CharField()
+    choices = serializers.ListField(child=serializers.CharField())
+    required = serializers.BooleanField()
+
+
+class StaffCategorySerializer(serializers.Serializer):
+    name = serializers.CharField()
+    slug = serializers.CharField()
+    sku_code = serializers.CharField()
+    shape = serializers.CharField()
+    options = StaffOptionSerializer(source="option_schema", many=True)
+    attributes = StaffAttributeDefinitionSerializer(source="attribute_schema", many=True)
+
+
+class StaffVariantInputSerializer(serializers.Serializer):
+    option_values = serializers.DictField(child=serializers.CharField())
+    price = serializers.DecimalField(max_digits=10, decimal_places=2)
+    compare_at_price = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+    )
+    cost = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        default=Decimal("0.00"),
+    )
+
+
+class StaffProductCreateSerializer(serializers.Serializer):
+    category = serializers.CharField()
+    name = serializers.CharField(max_length=200)
+    description = serializers.CharField(required=False, allow_blank=True, default="")
+    attributes = serializers.DictField(required=False, default=dict)
+    variants = StaffVariantInputSerializer(many=True, allow_empty=False)
+
+
+class StaffVariantUpdateSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    price = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+    )
+    compare_at_price = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+    )
+    cost = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+    )
+
+
+class StaffProductUpdateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200, required=False)
+    description = serializers.CharField(required=False, allow_blank=True)
+    attributes = serializers.DictField(required=False)
+    is_active = serializers.BooleanField(required=False)
+    variants = StaffVariantUpdateSerializer(many=True, required=False)
