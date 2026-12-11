@@ -115,6 +115,9 @@ export function ProductDetail({ store, productId }: ProductDetailProps) {
             </Button>
           </div>
           <p className="text-sm text-foreground/60">{item.category.name}</p>
+          <p className="text-sm text-foreground/70">
+            {t("supplierLabel")}: {item.supplier?.name ?? t("supplierDefault")}
+          </p>
           <p
             className={
               item.is_active

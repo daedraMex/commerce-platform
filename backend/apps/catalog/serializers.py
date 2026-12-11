@@ -74,6 +74,11 @@ class CategorySummarySerializer(serializers.Serializer):
     slug = serializers.CharField()
 
 
+class StaffSupplierSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
 class CollectionSummarySerializer(serializers.Serializer):
     name = serializers.CharField()
     slug = serializers.CharField()
@@ -187,8 +192,15 @@ class StaffProductSerializer(serializers.Serializer):
 
 class StaffProductDetailSerializer(StaffProductSerializer):
     description = serializers.CharField()
+    supplier = serializers.SerializerMethodField()
     attributes = serializers.SerializerMethodField()
     variants = serializers.SerializerMethodField()
+
+    @extend_schema_field(StaffSupplierSerializer)
+    def get_supplier(self, product):
+        if product.design_id is None:
+            return None
+        return StaffSupplierSerializer(product.design.supplier).data
 
     @extend_schema_field(AttributeSerializer(many=True))
     def get_attributes(self, product):
@@ -297,6 +309,7 @@ class StaffProductCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)
     description = serializers.CharField(required=False, allow_blank=True, default="")
     attributes = serializers.DictField(required=False, default=dict)
+    supplier = serializers.IntegerField(required=False, allow_null=True)
     variants = StaffVariantInputSerializer(many=True, allow_empty=False)
 
 

@@ -315,15 +315,21 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
 - `GET /api/v1/staff/categories/` returns the store's active categories with the option
   values (including `pieces` for a `presentation`) and the attribute schema the entry
   screen needs. It is the staff-facing counterpart of the public category list.
+- `GET /api/v1/staff/suppliers/` returns the store's active suppliers as `id` and `name`
+  in name order, for the entry screen's supplier selector. It never returns another
+  store's suppliers.
 - `POST /api/v1/staff/products/` creates a product with its category, name, description,
-  attributes and one or more variants in one transaction. The request never carries a
-  SKU: each variant gets one from `build_sku` using its category's `sku_code`, the
-  product's design number and its option values. A product created here gets or reuses a
-  design for the placeholder supplier "Por definir" named after the product, so a staff
-  member never types a supplier or a SKU.
+  attributes, optional `supplier` and one or more variants in one transaction. The request
+  never carries a SKU: each variant gets one from `build_sku` using its category's
+  `sku_code`, the product's design number and its option values. The `supplier` is an
+  active supplier id of the request's store; another store's or an inactive supplier is
+  rejected with `400` and nothing is saved. Without a supplier the product gets or reuses
+  a design for the placeholder supplier "Por definir" named after the product, so a staff
+  member never types a SKU and may leave the supplier as "Por definir".
 - `PATCH /api/v1/staff/products/{id}/` edits the name, description, attributes, active
   flag, published flag and each variant's `price`, `compare_at_price` and `cost`. The
-  store, the category and the SKU never change, and option values are not editable.
+  store, the category, the design and the SKU never change, and option values are not
+  editable.
 - `POST /api/v1/staff/products/{id}/variants/` adds a variant later with its option
   values, price and optional costs; it generates the SKU the same way.
 - `POST /api/v1/staff/products/{id}/variants/{variant_id}/deactivate/` sets
@@ -334,5 +340,6 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
   pieces.
 - The response of every write is the staff product detail, which now includes each
   active variant's `id`, `option_values`, generated `sku`, prices, cost and active flag,
-  plus the product's description and attributes. The entry flow goes to the photo flow
-  after saving, and each variant links to its own photo submission.
+  plus the product's description, attributes and supplier (`id` and `name`). The entry
+  flow goes to the photo flow after saving, and each variant links to its own photo
+  submission.

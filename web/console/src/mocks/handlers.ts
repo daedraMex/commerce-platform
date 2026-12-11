@@ -11,6 +11,7 @@ import type {
   StaffProduct,
   StaffProductCreate,
   StaffProductDetail,
+  StaffSupplier,
   StaffVariant,
   StaffVariantInput,
   TokenPairResponse,
@@ -254,6 +255,24 @@ const STAFF_CATEGORIES_BY_STORE: Record<string, StaffCategory[]> = {
   ],
 };
 
+const STAFF_SUPPLIERS_BY_STORE: Record<string, StaffSupplier[]> = {
+  anime: [
+    { id: 1, name: "Beka" },
+    { id: 2, name: "El Camen" },
+    { id: 3, name: "Por definir" },
+  ],
+  home: [
+    { id: 11, name: "Marvic" },
+    { id: 12, name: "Por definir" },
+  ],
+};
+
+const PLACEHOLDER_SUPPLIER: StaffSupplier = { id: 0, name: "Por definir" };
+
+function staffSuppliersFor(store: string): StaffSupplier[] {
+  return STAFF_SUPPLIERS_BY_STORE[store] ?? [];
+}
+
 type MockAttribute = {
   code: string;
   label: string;
@@ -265,6 +284,7 @@ type StaffProductState = {
   overrides: Map<number, Partial<MockProductDetail>>;
   variants: Map<number, StaffVariant[]>;
   designs: Map<number, number>;
+  suppliers: Map<number, StaffSupplier>;
   created: Record<string, MockPhotoProduct[]>;
   nextProductId: number;
   nextVariantId: number;
@@ -276,6 +296,7 @@ function initialStaffState(): StaffProductState {
     overrides: new Map(),
     variants: new Map(),
     designs: new Map(),
+    suppliers: new Map(),
     created: { anime: [], home: [] },
     nextProductId: 100,
     nextVariantId: 9000,
@@ -415,6 +436,7 @@ function productDetail(product: MockPhotoProduct): MockProductDetail {
     ...applyProductOverride(product),
     description: override.description ?? "",
     attributes: (override.attributes as MockAttribute[] | undefined) ?? [],
+    supplier: staffState.suppliers.get(product.id) ?? PLACEHOLDER_SUPPLIER,
     variants: activeVariants(product.id),
   } as MockProductDetail;
 }
@@ -1377,6 +1399,30 @@ export const handlers = [
     return HttpResponse.json(staffCategoriesFor(store));
   }),
 
+  http.get("*/api/v1/staff/suppliers/", ({ request }) => {
+    if (!authorized(request)) {
+      return problem(
+        401,
+        "not_authenticated",
+        "Authentication credentials were not provided.",
+      );
+    }
+
+    const store = request.headers.get("X-Store");
+    if (!store) {
+      return problem(
+        400,
+        "store_header_missing",
+        "The X-Store header is required.",
+      );
+    }
+    if (!PHOTO_PRODUCTS_BY_STORE[store]) {
+      return problem(400, "store_not_found", "No store matches this slug.");
+    }
+
+    return HttpResponse.json(staffSuppliersFor(store));
+  }),
+
   http.get("*/api/v1/staff/products/:id/", ({ request, params }) => {
     if (!authorized(request)) {
       return problem(
@@ -1451,11 +1497,25 @@ export const handlers = [
       );
     }
 
+    const supplier = body.supplier
+      ? staffSuppliersFor(store).find((item) => item.id === body.supplier)
+      : staffSuppliersFor(store).find(
+          (item) => item.name === PLACEHOLDER_SUPPLIER.name,
+        );
+    if (body.supplier && !supplier) {
+      return problem(
+        400,
+        "validation_error",
+        "No active supplier matches this id in this store.",
+      );
+    }
+
     const id = staffState.nextProductId;
     staffState.nextProductId += 1;
     const designNumber = staffState.nextDesignNumber;
     staffState.nextDesignNumber += 1;
     staffState.designs.set(id, designNumber);
+    staffState.suppliers.set(id, supplier ?? PLACEHOLDER_SUPPLIER);
 
     const slugBase = normalize(body.name).replace(/[^a-z0-9]+/g, "-");
     const product: MockPhotoProduct = {
