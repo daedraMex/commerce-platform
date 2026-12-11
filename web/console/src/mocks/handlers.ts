@@ -11,6 +11,7 @@ import type {
   StaffProduct,
   StaffProductCreate,
   StaffProductDetail,
+  StaffProductsPublish,
   StaffSupplier,
   StaffVariant,
   StaffVariantInput,
@@ -123,7 +124,7 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
     slug: "frazada-otono",
     category: { name: "Frazada", slug: "frazada" },
     is_active: true,
-    is_published: true,
+    is_published: false,
     needs_main_image: false,
     main_image: AUTUMN_IMAGE,
   },
@@ -328,6 +329,9 @@ function applyProductOverride(product: MockPhotoProduct): MockPhotoProduct {
     ...(override.name !== undefined ? { name: override.name } : {}),
     ...(override.is_active !== undefined
       ? { is_active: override.is_active }
+      : {}),
+    ...(override.is_published !== undefined
+      ? { is_published: override.is_published }
       : {}),
     ...(override.needs_main_image !== undefined
       ? { needs_main_image: override.needs_main_image }
@@ -724,7 +728,12 @@ export function currentMockState(): Readonly<MockState> {
   return state;
 }
 
-function problem(status: number, code: string, detail: string) {
+function problem(
+  status: number,
+  code: string,
+  detail: string,
+  errors?: Array<{ field: string; code: string; detail: string }>,
+) {
   return HttpResponse.json(
     {
       type: "about:blank",
@@ -732,6 +741,7 @@ function problem(status: number, code: string, detail: string) {
       status,
       detail,
       code,
+      ...(errors ? { errors } : {}),
     },
     {
       status,
@@ -773,6 +783,24 @@ function normalizeProductIds(value: unknown): number[] | null {
     ids.add(item);
   }
   return [...ids].sort((a, b) => a - b);
+}
+
+function requestedProductIds(value: unknown): number[] | null {
+  if (!Array.isArray(value) || value.length === 0) {
+    return null;
+  }
+  const ids: number[] = [];
+  const seen = new Set<number>();
+  for (const item of value) {
+    if (typeof item !== "number" || !Number.isInteger(item) || item < 1) {
+      return null;
+    }
+    if (!seen.has(item)) {
+      seen.add(item);
+      ids.push(item);
+    }
+  }
+  return ids;
 }
 
 export const handlers = [
@@ -1543,6 +1571,86 @@ export const handlers = [
     return HttpResponse.json(productDetail(product), { status: 201 });
   }),
 
+  http.post("*/api/v1/staff/products/publish/", async ({ request }) => {
+    if (!authorized(request)) {
+      return problem(
+        401,
+        "not_authenticated",
+        "Authentication credentials were not provided.",
+      );
+    }
+
+    const store = request.headers.get("X-Store");
+    if (!store) {
+      return problem(
+        400,
+        "store_header_missing",
+        "The X-Store header is required.",
+      );
+    }
+    if (!PHOTO_PRODUCTS_BY_STORE[store]) {
+      return problem(400, "store_not_found", "No store matches this slug.");
+    }
+
+    let body: StaffProductsPublish;
+    try {
+      body = (await request.json()) as StaffProductsPublish;
+    } catch {
+      return problem(400, "validation_error", "The body must be JSON.");
+    }
+
+    const productIds = requestedProductIds(body.product_ids);
+    if (!productIds) {
+      return problem(
+        400,
+        "validation_error",
+        "product_ids must be a non-empty list of product ids.",
+      );
+    }
+
+    const products = productIds.map((id) => findStaffProduct(store, id));
+    if (products.some((product) => product === undefined)) {
+      return problem(
+        404,
+        "not_found",
+        "No product matches this id in this store.",
+      );
+    }
+
+    const ordered = products as MockPhotoProduct[];
+    const isPublished = body.is_published ?? true;
+    if (isPublished) {
+      const missing = ordered
+        .filter((product) => applyProductOverride(product).needs_main_image)
+        .map((product) => product.name)
+        .sort();
+      if (missing.length > 0) {
+        return problem(
+          400,
+          "validation_error",
+          "Validation failed.",
+          [
+            {
+              field: "is_published",
+              code: "invalid",
+              detail: `A product needs an approved cover before it can be published: ${missing.join(", ")}.`,
+            },
+          ],
+        );
+      }
+    }
+
+    for (const product of ordered) {
+      const current = staffState.overrides.get(product.id) ?? {};
+      staffState.overrides.set(product.id, {
+        ...current,
+        is_published: isPublished,
+      });
+    }
+
+    return HttpResponse.json(ordered.map(applyProductOverride));
+  }),
+
   http.patch(
     "*/api/v1/staff/products/:id/",
     async ({ request, params }) => {
@@ -1587,11 +1695,13 @@ export const handlers = [
         name?: string;
         description?: string;
         is_active?: boolean;
+        is_published?: boolean;
         attributes?: MockAttribute[];
       } = {
         name: current.name,
         description: current.description,
         is_active: current.is_active,
+        is_published: current.is_published,
         attributes: current.attributes as MockAttribute[] | undefined,
       };
       if (body.name !== undefined) {
@@ -1602,6 +1712,23 @@ export const handlers = [
       }
       if (body.is_active !== undefined) {
         override.is_active = body.is_active;
+      }
+      if (body.is_published !== undefined) {
+        if (body.is_published && applyProductOverride(product).needs_main_image) {
+          return problem(
+            400,
+            "validation_error",
+            "Validation failed.",
+            [
+              {
+                field: "is_published",
+                code: "invalid",
+                detail: `A product needs an approved cover before it can be published: ${product.name}.`,
+              },
+            ],
+          );
+        }
+        override.is_published = body.is_published;
       }
       if (body.attributes !== undefined) {
         override.attributes = attributesFrom(
