@@ -64,6 +64,7 @@ class ChangeGroupPhotoLinks:
                 store,
                 media_id=submission.result_media_id,
                 product_ids=desired,
+                actor_id=user_id,
             )
             return submission
 

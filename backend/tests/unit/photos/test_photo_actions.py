@@ -307,7 +307,9 @@ def test_remove_deactivates_the_carousel_link_and_clears_the_application(
         HOME, user_id=7, submission_id=1
     )
 
-    assert catalog.remove_calls == [{"store": HOME, "product_id": 10, "media_id": 30}]
+    assert catalog.remove_calls == [
+        {"store": HOME, "product_id": 10, "media_id": 30, "actor_id": 7}
+    ]
     assert catalog.images[cover.id].is_active is False
     assert saved.applied_at is None
     assert saved.applied_by_id is None

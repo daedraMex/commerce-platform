@@ -2,7 +2,9 @@ import json
 from decimal import Decimal
 
 import pytest
+from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 from rest_framework_simplejwt.tokens import AccessToken
@@ -703,6 +705,7 @@ def test_remove_takes_the_photo_out_and_promotes_the_next_cover(client, home, us
     )
     post_action(client, user, "apply", cover_submission.pk)
     post_action(client, user, "apply", second_submission.pk)
+    Product.objects.filter(pk=product.pk).update(is_published=True)
 
     response = post_action(client, user, "remove", cover_submission.pk)
 
@@ -710,6 +713,7 @@ def test_remove_takes_the_photo_out_and_promotes_the_next_cover(client, home, us
     body = response.json()
     assert body["applied_at"] is None
     cover_submission.refresh_from_db()
+    product.refresh_from_db()
     cover_link = ProductMedia.objects.get(product=product, media=cover_media)
     second_link = ProductMedia.objects.get(product=product, media=second_media)
     assert cover_submission.applied_at is None
@@ -717,6 +721,7 @@ def test_remove_takes_the_photo_out_and_promotes_the_next_cover(client, home, us
     assert cover_link.is_active is False
     assert second_link.role == ProductMedia.Role.MAIN
     assert second_link.is_active is True
+    assert product.is_published is True
     assert Media.objects.filter(pk=cover_media.pk).exists()
     assert ProductMedia.objects.filter(pk=cover_link.pk).exists()
     assert (
@@ -725,6 +730,35 @@ def test_remove_takes_the_photo_out_and_promotes_the_next_cover(client, home, us
         ).count()
         == 1
     )
+
+
+def test_remove_the_last_cover_unpublishes_the_product_and_audits_it(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    product = make_product(home)
+    media = make_media(home, key="stores/1/media/only.jpg", content_hash="only")
+    submission = make_submission(
+        home,
+        user,
+        product=product,
+        result_media=media,
+        idempotency_key="only-key",
+    )
+    post_action(client, user, "apply", submission.pk)
+    Product.objects.filter(pk=product.pk).update(is_published=True)
+
+    response = post_action(client, user, "remove", submission.pk)
+
+    assert response.status_code == 200
+    product.refresh_from_db()
+    assert product.is_published is False
+    assert product.is_active is True
+    entry = LogEntry.objects.get(
+        content_type=ContentType.objects.get_for_model(Product),
+        object_id=str(product.pk),
+    )
+    assert entry.user_id == user.id
+    assert entry.action_flag == CHANGE
+    assert "is_published" in entry.get_change_message()
 
 
 def test_remove_refuses_a_submission_that_is_not_applied(client, home, user):
@@ -1360,6 +1394,31 @@ def test_group_apply_keeps_an_existing_cover_and_appends_a_gallery_image(client,
     assert group_link.position == 2
 
 
+def test_group_reapply_removing_a_products_only_cover_unpublishes_it(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    first = make_product(home, name="First", slug="first")
+    second = make_product(home, name="Second", slug="second")
+    media = make_media(home, key="stores/1/media/group.jpg", content_hash="group")
+    submission = make_group_submission(home, user, result_media=media)
+    post_action(client, user, "apply", submission.pk, data={"product_ids": [first.pk, second.pk]})
+    Product.objects.filter(pk__in=[first.pk, second.pk]).update(is_published=True)
+
+    response = post_action(client, user, "apply", submission.pk, data={"product_ids": [first.pk]})
+
+    assert response.status_code == 200
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert first.is_published is True
+    assert second.is_published is False
+    assert second.is_active is True
+    assert LogEntry.objects.filter(
+        content_type=ContentType.objects.get_for_model(Product),
+        object_id=str(second.pk),
+        user_id=user.id,
+        action_flag=CHANGE,
+    ).exists()
+
+
 def test_group_apply_without_products_is_refused(client, home, user):
     grant_membership(user=user, store=home, role_name="content_editor")
     product = make_product(home)
@@ -1423,6 +1482,45 @@ def test_group_links_add_remove_and_reactivate_without_duplicates(client, home, 
     assert second_link.is_active is True
     assert ProductMedia.objects.filter(product=second, media=media).count() == 1
     assert Media.objects.filter(pk=media.pk).count() == 1
+
+
+def test_group_links_removing_a_products_only_cover_unpublishes_only_that_product(
+    client, home, anime, user
+):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    grant_membership(user=user, store=anime, role_name="content_editor")
+    first = make_product(home, name="First", slug="first")
+    second = make_product(home, name="Second", slug="second")
+    other = make_product(anime, name="Other", slug="other")
+    media = make_media(home, key="stores/1/media/group.jpg", content_hash="group")
+    submission = make_group_submission(home, user, result_media=media)
+    post_action(client, user, "apply", submission.pk, data={"product_ids": [first.pk, second.pk]})
+    Product.objects.filter(pk__in=[first.pk, second.pk, other.pk]).update(is_published=True)
+
+    response = post_action(client, user, "links", submission.pk, data={"product_ids": [first.pk]})
+
+    assert response.status_code == 200
+    first.refresh_from_db()
+    second.refresh_from_db()
+    other.refresh_from_db()
+    assert first.is_published is True
+    assert second.is_published is False
+    assert second.is_active is True
+    assert other.is_published is True
+    assert not LogEntry.objects.filter(
+        content_type=ContentType.objects.get_for_model(Product),
+        object_id=str(first.pk),
+    ).exists()
+    assert LogEntry.objects.filter(
+        content_type=ContentType.objects.get_for_model(Product),
+        object_id=str(second.pk),
+        user_id=user.id,
+        action_flag=CHANGE,
+    ).exists()
+    assert not LogEntry.objects.filter(
+        content_type=ContentType.objects.get_for_model(Product),
+        object_id=str(other.pk),
+    ).exists()
 
 
 def test_group_links_never_touch_another_stores_products(client, home, anime, user):

@@ -1,6 +1,9 @@
 from decimal import Decimal
 
 import pytest
+from django.contrib.admin.models import CHANGE, LogEntry
+from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 
@@ -417,3 +420,152 @@ def test_reorder_rejects_an_incomplete_list_and_leaves_the_order_unchanged(media
     assert ProductMedia.objects.get(pk=cover.id).position == 1
     assert ProductMedia.objects.get(pk=cover.id).role == ProductMedia.Role.MAIN
     assert ProductMedia.objects.get(pk=gallery.id).position == 2
+
+
+def make_user():
+    return get_user_model().objects.create_user(email="ana@example.com", password="s3cret-pass")
+
+
+def product_log_entries(product):
+    return LogEntry.objects.filter(
+        content_type=ContentType.objects.get_for_model(Product),
+        object_id=str(product.pk),
+    )
+
+
+def test_removing_a_published_products_last_cover_unpublishes_it_and_is_audited(media_root):
+    home = make_store("home")
+    product = make_product(home)
+    Product.objects.filter(pk=product.pk).update(is_published=True)
+    media = make_media(home, content_hash="only-cover")
+    service = get_catalog_service()
+    store = StoreReference(id=home.pk, slug=home.slug)
+    user = make_user()
+    service.append_to_carousel(store, product_id=product.pk, media_id=media.pk)
+
+    service.remove_from_carousel(store, product_id=product.pk, media_id=media.pk, actor_id=user.pk)
+
+    product.refresh_from_db()
+    assert product.is_published is False
+    assert product.is_active is True
+    entry = product_log_entries(product).get()
+    assert entry.user_id == user.pk
+    assert entry.action_flag == CHANGE
+    assert "is_published" in entry.get_change_message()
+
+
+def test_deactivating_a_published_products_main_image_unpublishes_it(media_root):
+    home = make_store("home")
+    product = make_product(home)
+    Product.objects.filter(pk=product.pk).update(is_published=True)
+    media = make_media(home, content_hash="deactivate-cover")
+    service = get_catalog_service()
+    store = StoreReference(id=home.pk, slug=home.slug)
+    user = make_user()
+    cover = service.append_to_carousel(store, product_id=product.pk, media_id=media.pk)
+
+    service.deactivate_product_image(store, image_id=cover.id, actor_id=user.pk)
+
+    product.refresh_from_db()
+    assert product.is_published is False
+    assert product_log_entries(product).filter(user_id=user.pk).exists()
+
+
+def test_removing_the_cover_with_another_image_keeps_the_product_published(media_root):
+    home = make_store("home")
+    product = make_product(home)
+    Product.objects.filter(pk=product.pk).update(is_published=True)
+    first = make_media(home, content_hash="cover-keep")
+    second = make_media(home, content_hash="gallery-keep")
+    service = get_catalog_service()
+    store = StoreReference(id=home.pk, slug=home.slug)
+    user = make_user()
+    service.append_to_carousel(store, product_id=product.pk, media_id=first.pk)
+    gallery = service.append_to_carousel(store, product_id=product.pk, media_id=second.pk)
+
+    service.remove_from_carousel(store, product_id=product.pk, media_id=first.pk, actor_id=user.pk)
+
+    product.refresh_from_db()
+    promoted = ProductMedia.objects.get(pk=gallery.id)
+    assert product.is_published is True
+    assert promoted.role == ProductMedia.Role.MAIN
+    assert promoted.is_active is True
+    assert not product_log_entries(product).exists()
+
+
+def test_setting_another_main_image_keeps_the_product_published(media_root):
+    home = make_store("home")
+    product = make_product(home)
+    Product.objects.filter(pk=product.pk).update(is_published=True)
+    first = make_media(home, content_hash="cover-replace")
+    second = make_media(home, content_hash="new-cover")
+    service = get_catalog_service()
+    store = StoreReference(id=home.pk, slug=home.slug)
+    service.append_to_carousel(store, product_id=product.pk, media_id=first.pk)
+    service.append_to_carousel(store, product_id=product.pk, media_id=second.pk)
+
+    service.set_main_product_image(store, product_id=product.pk, media_id=second.pk)
+
+    product.refresh_from_db()
+    assert product.is_published is True
+    assert not product_log_entries(product).exists()
+
+
+def test_reordering_a_published_products_carousel_keeps_it_published(media_root):
+    home = make_store("home")
+    product = make_product(home)
+    Product.objects.filter(pk=product.pk).update(is_published=True)
+    first = make_media(home, content_hash="reorder-cover")
+    second = make_media(home, content_hash="reorder-gallery")
+    service = get_catalog_service()
+    store = StoreReference(id=home.pk, slug=home.slug)
+    user = make_user()
+    cover = service.append_to_carousel(store, product_id=product.pk, media_id=first.pk)
+    gallery = service.append_to_carousel(store, product_id=product.pk, media_id=second.pk)
+
+    service.reorder_carousel(
+        store,
+        product_id=product.pk,
+        image_ids=[gallery.id, cover.id],
+        actor_id=user.pk,
+    )
+
+    product.refresh_from_db()
+    assert product.is_published is True
+    assert ProductMedia.objects.get(pk=gallery.id).role == ProductMedia.Role.MAIN
+    assert not product_log_entries(product).exists()
+
+
+def test_removing_one_stores_cover_does_not_unpublish_another_stores_product(media_root):
+    home = make_store("home")
+    anime = make_store("anime")
+    home_product = make_product(home)
+    anime_product = make_product(anime)
+    Product.objects.filter(pk__in=[home_product.pk, anime_product.pk]).update(is_published=True)
+    home_media = make_media(home, content_hash="home-cover")
+    anime_media = make_media(anime, content_hash="anime-cover")
+    service = get_catalog_service()
+    user = make_user()
+    service.append_to_carousel(
+        StoreReference(id=home.pk, slug=home.slug),
+        product_id=home_product.pk,
+        media_id=home_media.pk,
+    )
+    service.append_to_carousel(
+        StoreReference(id=anime.pk, slug=anime.slug),
+        product_id=anime_product.pk,
+        media_id=anime_media.pk,
+    )
+
+    service.remove_from_carousel(
+        StoreReference(id=home.pk, slug=home.slug),
+        product_id=home_product.pk,
+        media_id=home_media.pk,
+        actor_id=user.pk,
+    )
+
+    home_product.refresh_from_db()
+    anime_product.refresh_from_db()
+    assert home_product.is_published is False
+    assert anime_product.is_published is True
+    assert not product_log_entries(anime_product).exists()

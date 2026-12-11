@@ -35,6 +35,7 @@ class FakeCatalogRepository:
         self.images = {image.id: image for image in images}
         self.next_image_id = max(self.images, default=0) + 1
         self.locked_products = []
+        self.unpublish_calls = []
 
     def lock_product(self, store_id, product_id):
         self.locked_products.append((store_id, product_id))
@@ -151,6 +152,10 @@ class FakeCatalogRepository:
     def save_product_image(self, image):
         self.images[image.id] = image
         return image
+
+    def unpublish_product(self, product_id, *, actor_id=None):
+        self.unpublish_calls.append((product_id, actor_id))
+        return True
 
 
 class FakeMediaFiles:
@@ -522,6 +527,71 @@ def test_deactivate_and_reactivate_preserve_the_position(service, repository):
     assert retired.position == 2
     assert restored.is_active is True
     assert restored.position == 2
+
+
+def test_deactivating_the_last_main_image_unpublishes_the_product(service, repository):
+    repository.images[40] = make_image(role=ProductImageRole.MAIN, position=1)
+
+    service.deactivate_product_image(HOME, image_id=40, actor_id=7)
+
+    assert repository.unpublish_calls == [(10, 7)]
+
+
+def test_deactivating_a_gallery_image_does_not_unpublish(service, repository):
+    repository.images[40] = make_image(
+        image_id=40, media_id=30, role=ProductImageRole.MAIN, position=1
+    )
+    repository.images[41] = make_image(
+        image_id=41, media_id=31, role=ProductImageRole.GALLERY, position=2
+    )
+
+    service.deactivate_product_image(HOME, image_id=41, actor_id=7)
+
+    assert repository.unpublish_calls == []
+
+
+def test_removing_the_last_cover_unpublishes_the_product(service, repository):
+    repository.images[40] = make_image(role=ProductImageRole.MAIN, position=1)
+
+    service.remove_from_carousel(HOME, product_id=10, media_id=30, actor_id=7)
+
+    assert repository.unpublish_calls == [(10, 7)]
+
+
+def test_removing_the_cover_with_another_image_promotes_without_unpublishing(service, repository):
+    repository.media[31] = make_media(media_id=31, content_hash="hash-2")
+    repository.images[40] = make_image(
+        image_id=40, media_id=30, role=ProductImageRole.MAIN, position=1
+    )
+    repository.images[41] = make_image(
+        image_id=41, media_id=31, role=ProductImageRole.GALLERY, position=2
+    )
+
+    service.remove_from_carousel(HOME, product_id=10, media_id=30, actor_id=7)
+
+    assert repository.images[41].role is ProductImageRole.MAIN
+    assert repository.unpublish_calls == []
+
+
+def test_reordering_a_non_empty_carousel_does_not_unpublish(service, repository):
+    repository.media[31] = make_media(media_id=31, content_hash="hash-2")
+    repository.images[40] = make_image(
+        image_id=40, media_id=30, role=ProductImageRole.MAIN, position=1
+    )
+    repository.images[41] = make_image(
+        image_id=41, media_id=31, role=ProductImageRole.GALLERY, position=2
+    )
+
+    service.reorder_carousel(HOME, product_id=10, image_ids=[41, 40], actor_id=7)
+
+    assert repository.images[41].role is ProductImageRole.MAIN
+    assert repository.unpublish_calls == []
+
+
+def test_reordering_an_empty_carousel_unpublishes_the_product(service, repository):
+    service.reorder_carousel(HOME, product_id=10, image_ids=[], actor_id=7)
+
+    assert repository.unpublish_calls == [(10, 7)]
 
 
 def test_deactivate_rejects_a_link_of_another_store(service, repository):
