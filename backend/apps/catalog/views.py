@@ -35,6 +35,7 @@ from apps.catalog.serializers import (
     StaffProductCreateSerializer,
     StaffProductDetailSerializer,
     StaffProductSerializer,
+    StaffProductsPublishSerializer,
     StaffProductUpdateSerializer,
     StaffVariantInputSerializer,
     VariantLookupSerializer,
@@ -43,6 +44,7 @@ from apps.catalog.staff import (
     add_variant,
     create_product,
     deactivate_variant,
+    set_products_published,
     update_product,
     update_variant_prices,
 )
@@ -260,10 +262,11 @@ def active_variants():
 
 
 def visible_products(store_id):
-    """Active products of a store with an active category and a purchasable size."""
+    """Published, active products of a store with an active category and a purchasable size."""
     return (
         Product.objects.filter(
             store_id=store_id,
+            is_published=True,
             is_active=True,
             category__is_active=True,
             variants__is_active=True,
@@ -492,6 +495,7 @@ STAFF_PRODUCT_PAGE_EXAMPLE = OpenApiExample(
         "slug": "frazada-termica",
         "category": {"name": "Frazada", "slug": "frazada"},
         "is_active": True,
+        "is_published": True,
         "needs_main_image": False,
         "main_image": PRODUCT_IMAGE_EXAMPLE,
     },
@@ -765,6 +769,58 @@ class StaffProductListView(StoreScopedMixin, generics.ListCreateAPIView):
         except DjangoValidationError as error:
             raise _staff_validation_error(error) from error
         return Response(_staff_detail(product), status=status.HTTP_201_CREATED)
+
+
+STAFF_PRODUCTS_PUBLISH_EXAMPLE = OpenApiExample(
+    "Published products",
+    value=STAFF_PRODUCT_PAGE_EXAMPLE.value,
+    response_only=True,
+)
+
+
+@extend_schema(
+    parameters=[STORE_HEADER_PARAMETER],
+    request=StaffProductsPublishSerializer,
+    responses={
+        200: OpenApiResponse(
+            response=StaffProductSerializer(many=True),
+            description=(
+                "The products after publishing or unpublishing them in one action. A product "
+                "cannot be published without an approved cover."
+            ),
+            examples=[STAFF_PRODUCTS_PUBLISH_EXAMPLE],
+        ),
+        **STAFF_WRITE_ERRORS,
+        **problem_response(
+            404,
+            ("not_found", "No product matches this id in this store."),
+        ),
+    },
+)
+class StaffProductPublishView(StoreScopedMixin, APIView):
+    store_permission_classes = [CanManageCatalog]
+
+    def post(self, request, **kwargs):
+        serializer = StaffProductsPublishSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            products = set_products_published(
+                request.store,
+                serializer.validated_data["product_ids"],
+                is_published=serializer.validated_data["is_published"],
+            )
+        except DjangoValidationError as error:
+            raise _staff_validation_error(error) from error
+
+        ordered_ids = [product.pk for product in products]
+        by_id = {
+            product.pk: product
+            for product in staff_products(request.store.id, include_inactive=True).filter(
+                pk__in=ordered_ids
+            )
+        }
+        ordered = [by_id[product_id] for product_id in ordered_ids]
+        return Response(StaffProductSerializer(ordered, many=True).data)
 
 
 @extend_schema(

@@ -9,8 +9,9 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+from django.utils import timezone
 
-from apps.catalog.models import Category, Design, Product, ProductVariant, Supplier
+from apps.catalog.models import Category, Design, Product, ProductMedia, ProductVariant, Supplier
 from apps.catalog.rules import slugify
 from apps.shared.domain.exceptions import NotFoundError
 
@@ -123,7 +124,62 @@ def add_variant(store, product, entry):
     return variant
 
 
-def update_product(store, product, *, name=None, description=None, attributes=None, is_active=None):
+def _has_approved_cover(product_id):
+    """The product has the active main image publishing requires."""
+    return ProductMedia.objects.filter(
+        product_id=product_id,
+        role=ProductMedia.Role.MAIN,
+        is_active=True,
+    ).exists()
+
+
+def _require_approved_covers(products):
+    missing = [product.name for product in products if not _has_approved_cover(product.pk)]
+    if missing:
+        names = ", ".join(sorted(missing))
+        raise ValidationError(
+            {
+                "is_published": (
+                    f"A product needs an approved cover before it can be published: {names}."
+                )
+            }
+        )
+
+
+def set_products_published(store, product_ids, *, is_published=True):
+    """Publish or unpublish one or several products of the store in one action."""
+    ids = list(dict.fromkeys(product_ids))
+    with transaction.atomic():
+        products = list(Product.objects.select_for_update().filter(store_id=store.id, pk__in=ids))
+        found = {product.pk for product in products}
+        if any(product_id not in found for product_id in ids):
+            raise NotFoundError("No product matches this id in this store.")
+        if is_published:
+            _require_approved_covers(products)
+
+        by_id = {product.pk: product for product in products}
+        ordered = [by_id[product_id] for product_id in ids]
+        changed = [product.pk for product in ordered if product.is_published != is_published]
+        if changed:
+            Product.objects.filter(pk__in=changed).update(
+                is_published=is_published,
+                updated_at=timezone.now(),
+            )
+            for product in ordered:
+                product.is_published = is_published
+        return ordered
+
+
+def update_product(
+    store,
+    product,
+    *,
+    name=None,
+    description=None,
+    attributes=None,
+    is_active=None,
+    is_published=None,
+):
     """Edit the editable product fields; the store and the category never change."""
     if name is not None:
         product.name = name
@@ -133,6 +189,10 @@ def update_product(store, product, *, name=None, description=None, attributes=No
         product.attributes = attributes
     if is_active is not None:
         product.is_active = is_active
+    if is_published is not None:
+        if is_published:
+            _require_approved_covers([product])
+        product.is_published = is_published
     _full_save(product)
     return product
 

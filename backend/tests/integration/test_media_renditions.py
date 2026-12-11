@@ -77,6 +77,7 @@ def make_product(store):
         design=design,
         name="Frazada Térmica",
         slug="frazada-termica",
+        is_published=True,
     )
     ProductVariant.objects.create(
         product=product,

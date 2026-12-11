@@ -94,6 +94,16 @@ def get_product(client, user, product_id, slug="home"):
     )
 
 
+def publish_products(client, user, product_ids, *, slug="home", is_published=True):
+    return client.post(
+        "/api/v1/staff/products/publish/",
+        {"product_ids": product_ids, "is_published": is_published},
+        content_type="application/json",
+        HTTP_AUTHORIZATION=bearer(user),
+        HTTP_X_STORE=slug,
+    )
+
+
 def make_category(store, *, name="Frazada", slug=None, sku_code="FRZ"):
     return Category.objects.create(
         store=store,
@@ -105,7 +115,15 @@ def make_category(store, *, name="Frazada", slug=None, sku_code="FRZ"):
     )
 
 
-def make_product(store, *, category=None, name="Frazada Térmica", slug=None, is_active=True):
+def make_product(
+    store,
+    *,
+    category=None,
+    name="Frazada Térmica",
+    slug=None,
+    is_active=True,
+    is_published=False,
+):
     if category is None:
         category = Category.objects.filter(store=store).first() or make_category(store)
     supplier = Supplier.objects.filter(store=store).first() or Supplier.objects.create(
@@ -125,6 +143,7 @@ def make_product(store, *, category=None, name="Frazada Térmica", slug=None, is
         slug=slug or f"product-{Product.objects.count()}",
         attributes={},
         is_active=is_active,
+        is_published=is_published,
     )
 
 
@@ -321,6 +340,7 @@ def test_staff_products_return_the_active_main_image_and_its_renditions(
             "slug": "frazada-termica",
             "category": {"name": product.category.name, "slug": product.category.slug},
             "is_active": True,
+            "is_published": False,
             "needs_main_image": False,
             "main_image": {
                 "url": "https://media.example.com/stores/1/media/main.jpg",
@@ -524,3 +544,139 @@ def test_staff_product_detail_requires_catalog_manage(client, home, user):
     response = get_product(client, user, product.id)
 
     assert_problem_details(response, status=403, code="permission_denied")
+
+
+def test_staff_products_show_published_and_unpublished_products(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    make_product(home, name="Published product", slug="published-product", is_published=True)
+    make_product(home, name="Hidden product", slug="hidden-product", is_published=False)
+
+    response = get_products(client, user, "home")
+
+    assert response.status_code == 200
+    assert {item["slug"]: item["is_published"] for item in response.json()["results"]} == {
+        "published-product": True,
+        "hidden-product": False,
+    }
+
+
+def test_staff_publishes_several_products_in_one_action(client, home, user, media_base_url):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    first = make_product(home, name="First", slug="first")
+    second = make_product(home, name="Second", slug="second")
+    hidden = make_product(home, name="Hidden", slug="hidden")
+    add_image(
+        first,
+        home,
+        role=ProductMedia.Role.MAIN,
+        key="stores/1/media/first.jpg",
+        content_hash="first",
+    )
+    add_image(
+        second,
+        home,
+        role=ProductMedia.Role.MAIN,
+        key="stores/1/media/second.jpg",
+        content_hash="second",
+    )
+
+    response = publish_products(client, user, [first.id, second.id])
+
+    assert response.status_code == 200
+    assert [item["slug"] for item in response.json()] == ["first", "second"]
+    assert all(item["is_published"] is True for item in response.json())
+    first.refresh_from_db()
+    second.refresh_from_db()
+    hidden.refresh_from_db()
+    assert first.is_published is True
+    assert second.is_published is True
+    assert hidden.is_published is False
+
+
+def test_staff_publish_rejects_the_whole_action_without_an_approved_cover(
+    client, home, user, media_base_url
+):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    covered = make_product(home, name="Covered", slug="covered")
+    uncovered = make_product(home, name="Uncovered", slug="uncovered")
+    add_image(
+        covered,
+        home,
+        role=ProductMedia.Role.MAIN,
+        key="stores/1/media/covered.jpg",
+        content_hash="covered",
+    )
+
+    response = publish_products(client, user, [covered.id, uncovered.id])
+
+    assert_problem_details(response, status=400, code="validation_error")
+    covered.refresh_from_db()
+    uncovered.refresh_from_db()
+    assert covered.is_published is False
+    assert uncovered.is_published is False
+
+
+def test_staff_can_unpublish_products_without_a_cover(client, home, user):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    product = make_product(home, name="Published", slug="published", is_published=True)
+
+    response = publish_products(client, user, [product.id], is_published=False)
+
+    assert response.status_code == 200
+    assert response.json()[0]["is_published"] is False
+    product.refresh_from_db()
+    assert product.is_published is False
+
+
+def test_staff_publish_is_store_scoped(client, home, anime, user, media_base_url):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    other = make_product(anime, name="Anime product", slug="anime-product")
+    add_image(
+        other,
+        anime,
+        role=ProductMedia.Role.MAIN,
+        key="stores/2/media/anime.jpg",
+        content_hash="anime",
+    )
+
+    response = publish_products(client, user, [other.id], slug="home")
+
+    assert_problem_details(response, status=404, code="not_found")
+    other.refresh_from_db()
+    assert other.is_published is False
+
+
+def test_staff_edit_can_publish_only_with_an_approved_cover(client, home, user, media_base_url):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    covered = make_product(home, name="Covered", slug="covered")
+    uncovered = make_product(home, name="Uncovered", slug="uncovered")
+    add_image(
+        covered,
+        home,
+        role=ProductMedia.Role.MAIN,
+        key="stores/1/media/covered.jpg",
+        content_hash="covered",
+    )
+
+    published = client.patch(
+        STAFF_PRODUCT_DETAIL_URL.format(id=covered.id),
+        {"is_published": True},
+        content_type="application/json",
+        HTTP_AUTHORIZATION=bearer(user),
+        HTTP_X_STORE="home",
+    )
+    rejected = client.patch(
+        STAFF_PRODUCT_DETAIL_URL.format(id=uncovered.id),
+        {"is_published": True},
+        content_type="application/json",
+        HTTP_AUTHORIZATION=bearer(user),
+        HTTP_X_STORE="home",
+    )
+
+    assert published.status_code == 200
+    assert published.json()["is_published"] is True
+    assert_problem_details(rejected, status=400, code="validation_error")
+    covered.refresh_from_db()
+    uncovered.refresh_from_db()
+    assert covered.is_published is True
+    assert uncovered.is_published is False

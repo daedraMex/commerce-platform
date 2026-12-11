@@ -97,6 +97,7 @@ def make_product(
     description="",
     attributes=None,
     is_active=True,
+    is_published=True,
 ):
     category = category or Category.objects.filter(store=store).first() or make_category(store)
     design = design or make_design(store)
@@ -108,6 +109,7 @@ def make_product(
         description=description,
         attributes={"material": "Flannel premier"} if attributes is None else attributes,
         is_active=is_active,
+        is_published=is_published,
     )
 
 
@@ -292,6 +294,28 @@ def test_product_list_hides_inactive_products_categories_and_variants(client, ho
     assert [item["name"] for item in response.json()["results"]] == ["Visible product"]
 
 
+def test_product_list_hides_unpublished_products(client, home):
+    published = make_product(home, name="Published product")
+    make_variant(published)
+    hidden = make_product(home, name="Hidden product", is_published=False)
+    make_variant(hidden)
+
+    response = client.get(PRODUCTS_URL, HTTP_X_STORE="home")
+
+    assert [item["name"] for item in response.json()["results"]] == ["Published product"]
+
+
+def test_product_search_does_not_return_unpublished_products(client, home):
+    published = make_product(home, name="Frazada Published")
+    make_variant(published)
+    hidden = make_product(home, name="Frazada Hidden", is_published=False)
+    make_variant(hidden)
+
+    response = client.get(PRODUCTS_URL, {"search": "frazada"}, HTTP_X_STORE="home")
+
+    assert [item["name"] for item in response.json()["results"]] == ["Frazada Published"]
+
+
 def test_product_list_leaves_out_inactive_variants_of_a_visible_product(client, home):
     product = make_product(home)
     make_variant(product, option_values={"size": "MAT"})
@@ -457,7 +481,10 @@ def test_product_detail_shows_attributes_with_labels_and_active_variants(client,
     }
 
 
-@pytest.mark.parametrize("case", ["inactive_product", "inactive_category", "no_active_variant"])
+@pytest.mark.parametrize(
+    "case",
+    ["inactive_product", "inactive_category", "no_active_variant", "unpublished_product"],
+)
 def test_product_detail_is_404_when_not_visible(client, home, case):
     category = make_category(home)
     product = make_product(home, category=category)
@@ -465,6 +492,9 @@ def test_product_detail_is_404_when_not_visible(client, home, case):
 
     if case == "inactive_product":
         product.is_active = False
+        product.save()
+    elif case == "unpublished_product":
+        product.is_published = False
         product.save()
     elif case == "inactive_category":
         category.is_active = False
@@ -595,6 +625,16 @@ def test_variant_lookup_is_404_when_not_visible(client, home, case):
         status=404,
         code="not_found",
     )
+
+
+def test_variant_lookup_does_not_require_publication(client, home):
+    product = make_product(home, is_published=False)
+    variant = make_variant(product)
+
+    response = client.get(variant_url(variant.sku), HTTP_X_STORE="home")
+
+    assert response.status_code == 200
+    assert response.json()["sku"] == variant.sku
 
 
 def test_variant_lookup_is_404_for_an_unknown_sku(client, home):
