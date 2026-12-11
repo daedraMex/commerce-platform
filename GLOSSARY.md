@@ -305,6 +305,10 @@ _Avoid_: Printer, device (when meaning the role)
 An AI worker the platform runs on behalf of a store, such as the Instagram publishing agent.
 _Avoid_: Bot, assistant
 
+**Store mascot**:
+The named character with its own personality that a store's sales agent presents itself as; it is a persona of the agent, not a person and not a generic assistant.
+_Avoid_: Avatar, bot persona, character (alone)
+
 **Agent definition**:
 What an agent is: its handle, prompt, prompt version, model and allowed tools.
 _Avoid_: Agent config, persona

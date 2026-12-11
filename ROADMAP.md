@@ -308,7 +308,8 @@ Spider-Man mezclando azul y rojo son variantes MIX de un producto, no `Bundle`.
 WhatsApp.
 **Stock inicial:** hasta esta fase el stock vive en una hoja `sku,cantidad` por tienda. La fase 5
 importa cada hoja una sola vez como stock inicial de la ubicación de su tienda, reporta los SKU que
-no encuentra, y después las hojas se retiran.
+no encuentra, y después las hojas se retiran. Al dar de alta un producto en Quetzal, capturar el
+stock inicial de cada variante y su ubicación.
 **Sin vender lo que no hay:** hasta la fase 5b solo se vende lo que hay en stock. Vender sobre
 pedido una variante sin stock llega con la 5b, que es la que la convierte en una compra al proveedor.
 **Criterio de salida:** un pedido descuenta stock en una sola transacción, pedir de más de una
@@ -490,6 +491,13 @@ aparece en Instagram.
 - Adaptador de WhatsApp: webhook con firma, envío de mensajes, plantillas aprobadas.
 - Agente `@ventas`: busca productos, consulta stock, arma el carrito, genera link de pago,
   traspasa a humano; un turno a la vez por conversación con agrupación de mensajes en ráfaga.
+- **Mascota de la tienda:** el asistente de WhatsApp de cada tienda se presenta como la mascota de
+  la tienda, un personaje con nombre y personalidad, no como una persona ni como un "asistente"
+  genérico (ADR-0041). La clienta escribe sin presión, a cualquier hora y a su ritmo. Se valida
+  primero en una sola tienda como piloto de 2–3 semanas, midiendo respuesta al primer mensaje,
+  conversaciones que llegan a Apartado/Pagado y peticiones de hablar con una persona; si funciona,
+  se extiende a las demás tiendas, cada una con su mascota. El asistente traspasa a una persona en
+  horario de atención (lunes a sábado, 10:00–19:00) para mayoreo grande o quejas.
 - Tablero de conversaciones en Quetzal, por tienda, con las columnas Nuevo → Cotizado → Apartado →
   Pagado → Entregado. Las tarjetas se mueven solas por eventos del sistema: primer mensaje o
   escaneo de QR, cotización o link de pago enviado, anticipo, pago confirmado por el proveedor y
@@ -504,6 +512,33 @@ aparece en Instagram.
   staff), sin volver a pedírselo; a una clienta nueva la recibe, le pide solo lo que hace falta y la
   da de alta. Lo que el agente recuerda vive en `Customer` y sus pedidos, no en la conversación, y
   se rige por sus consentimientos.
+**Para el grilling (no son decisiones todavía):** notas para decidir en el /grill-with-docs de esta
+fase, cada una con su fuente; ninguna compromete todavía la implementación.
+
+- Precios de WhatsApp desde el 1 oct 2026: cada número tiene 1,000 respuestas de servicio gratis
+  al mes (se cobra desde la 1,001 y no se acumulan); las plantillas de utilidad dentro de la ventana
+  de 24 h ya se cobran. Diseñar para eso: contestar en un solo mensaje y no en varias burbujas;
+  mandar avisos de pedido como texto libre si la ventana está abierta y plantilla solo si cerró;
+  registrar método de pago (sin él, Meta deja de entregar respuestas después de la 1,000); contar el
+  gasto por tienda con el tipo de precio del webhook (`free_customer_service` / `regular`); aprovechar
+  los anuncios Click-to-WhatsApp (ventana gratis de hasta 7 días).
+  Fuente: https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing
+- Usar la Cloud API oficial, no Baileys (no oficial, riesgo de bloqueo). De su experiencia sí
+  tomar: cola de salida persistente, sin duplicados por id de mensaje, reintentos con jitter y
+  alerta si algo lleva mucho tiempo caído.
+  Fuente: https://www.formmy.app/blog/whatsapp-reconnection-resilience-baileys
+- Agentes invocados con @: que un correo como `pagos@blue.com` no despierte al agente, memoria por
+  hilo, personalidad en el system prompt.
+  Fuente: https://www.fixtergeek.com/blog/agente-que-vive-en-un-chat-de-equipo
+- Plantillas: para nuestras tiendas basta la cuenta de Meta Business verificada; ser Tech Provider
+  solo hace falta para el SaaS (Embedded Signup para conectar el WhatsApp de cada clienta).
+  Fuentes: https://www.fixtergeek.com/blog/certificacion-meta-tech-provider-fixter y
+  https://www.fixtergeek.com/blog/tarifas-preferenciales-whatsapp-meta-tech-provider
+  (son páginas que venden la certificación; las "tarifas preferenciales" no traen cifras).
+- Ideas de Ghosty: aprobar desde el celular las acciones importantes del agente (Aprobar/Rechazar
+  en una notificación), y cotización en PDF con folio para mayoreo (Charmy), sin línea de IVA.
+  (Observación directa, sin fuente linkeada.)
+
 **Criterio de salida:** un cliente pregunta por WhatsApp, recibe información correcta, paga con el
 link y el pedido aparece como venta de esa conversación.
 
