@@ -15,17 +15,20 @@ change a queued job.
 | Field | Meaning |
 |---|---|
 | `store` | The store the job belongs to; every query filters by it |
+| `variant` | The `ProductVariant` the label was rendered for, when there is one |
 | `role` | The **printer role** (GLOSSARY.md): `product_label` in Phase 4c; `receipt` and `shipping_label` are added by their phases |
 | `language` | `tspl` for product labels; `escpos` for receipts when Phase 5c adds them |
 | `media` | `keychain_tag_63x22` or `label_2x1` in Phase 4c |
 | `dpi` | `203` in Phase 4c; a job is rendered for this dpi |
 | `copies` | Positive integer; the TSPL stream ends with `PRINT <copies>` |
-| `payload` | The rendered printer stream (TSPL now), stored as bytes |
+| `payload` | The rendered printer stream (TSPL now), stored as bytes; blanked after retention |
+| `payload_pruned_at` | When the retention task blanked the payload, if it did |
 | `status` | `pending`, `claimed`, `printed` or `failed` |
 | `lease_until` | Set while `claimed`; a claimed job whose lease expires returns to `pending` |
 | `attempts` | How many times an agent claimed it |
 | `error_code` | Stable code for a failed job, such as `printer_unavailable` or `write_failed` |
 | `requested_by` | The staff user who created it, when there is one |
+| `claimed_by` | The agent token that currently holds the lease, or held it when it finished |
 | `created_at`, `updated_at` | UTC |
 
 - A job is created and rendered in one transaction; the renderer runs before the save.
@@ -49,7 +52,7 @@ change a queued job.
 | Body | `variant` (id), `copies` (positive integer). The server chooses `role`, `language`, `media`, `dpi` and the label content |
 | Format rule | A piece variant of a `keychain_tag` category uses `product_label`, `tspl`, `keychain_tag_63x22` and the short link; every pack variant and every `standard_2x1` piece uses `product_label`, `tspl`, `label_2x1` and the normal link |
 | Label code | For a keychain-tag piece, the catalog service generates or returns the variant's label code before rendering |
-| Response | `201` with the job id, status, role, media and a short status view |
+| Response | `201` with the job id, variant, status, role, language, media, dpi, copies, attempts and error code; reading returns the same view |
 | Unknown or another store's variant | `404`; never another store's data |
 | Other methods | `405` |
 
@@ -60,9 +63,10 @@ The label job is created from the product page (Phase 4c) and from batch labels 
 
 **Owner:** Phase 4c
 
-- A **print agent token** belongs to one store. It is generated and revoked with a
-  management command; the command prints the plaintext token once and stores only its
-  hash.
+- A **print agent token** belongs to one store. `create_print_agent_token --store <slug>
+  [--name <label>]` prints the plaintext token once on stdout and stores only its SHA-256
+  hex digest. `revoke_print_agent_token` accepts `--id`, `--token` or `--store`; revoking
+  by store revokes every active token of that store.
 - The agent sends it as a bearer token on every agent request. Missing or invalid: `401`.
 - The token identifies the store; agent endpoints are global (no `X-Store`). A job claimed
   with one store's token is never visible to another store's token.
@@ -75,12 +79,12 @@ The label job is created from the product page (Phase 4c) and from batch labels 
 
 | | |
 |---|---|
-| Next job | `GET /api/v1/printing/agent/jobs/next/?role=<role>`; `204` when there is no `pending` job for the token's store and role |
-| Claim | The `next` call atomically claims the oldest pending job and sets `claimed` with a 60-second lease; the claim is per store and role |
-| Result | `POST /api/v1/printing/agent/jobs/<id>/result/` with `status=printed|failed` and, on failure, `error_code`; only the token's store and the claiming agent may report |
-| Heartbeat | `POST /api/v1/printing/agent/heartbeat/` with the roles whose devices are present; it updates the store's role status |
+| Next job | `GET /api/v1/printing/agent/jobs/next/?role=<role>`; `204` when there is no `pending` job for the token's store and role. A `200` carries the job id, role, language, media, dpi, copies, attempts, lease and the TSPL stream base64-encoded in `payload` |
+| Claim | The `next` call atomically claims the oldest pending job and sets `claimed` with a 60-second lease; the claim is per store and role. An expired lease returns to `pending` before the claim |
+| Result | `POST /api/v1/printing/agent/jobs/<id>/result/` with `status=printed|failed` and, on failure, `error_code`; only the token's store and the claiming agent may report. Reporting the same result twice is `200` and changes nothing |
+| Heartbeat | `POST /api/v1/printing/agent/heartbeat/` with `{"roles": [...]}` for the devices present; it updates only those roles' last-seen time and returns each role's last heartbeat and online state |
 | Polling | The agent polls every ~3 seconds; production runs three synchronous gunicorn workers, so a long poll or a WebSocket is not used |
-| Offline | A role with no heartbeat for 30 seconds is shown as offline in the staff status view; its jobs stay `pending` and are never printed on another role |
+| Offline | A role with no heartbeat for 30 seconds is offline; its jobs stay `pending` and are never printed on another role |
 | Errors | A claim whose store or role does not match, or a result for a job not claimed by this agent, is `404`; a malformed body is `422` |
 
 The agent API is not in the public OpenAPI schema.
@@ -90,41 +94,44 @@ The agent API is not in the public OpenAPI schema.
 **Owner:** Phase 4c
 
 The renderer produces a TSPL stream at 203 dpi. Every face is a one-bit bitmap; bit 0 is
-black. The bitmap width is a multiple of 8 dots. The stream starts with the tested
-header:
+black. The bitmap width is a multiple of 8 dots. The stream is byte-exact: every command
+line ends in `\r\n`, and the bitmap bytes follow the `BITMAP` command's last comma with no
+newline between them, so the printer never reads a bitmap byte as a command:
 
 ```text
-SIZE <width> mm,<height> mm
-GAP 3 mm
-DIRECTION 1
-REFERENCE 0,0
-SPEED 2
-DENSITY 12
-CLS
-BITMAP <x>,<y>,<width_bytes>,<height>,0
-PRINT <copies>
+SIZE <width> mm,<height> mm\r\n
+GAP 3 mm,0 mm\r\n
+DIRECTION 1\r\n
+REFERENCE 0,0\r\n
+SPEED 2\r\n
+DENSITY 12\r\n
+CLS\r\n
+BITMAP <x>,<y>,<width_bytes>,<height>,0,<bitmap bytes>\r\n
+PRINT <copies>\r\n
 ```
 
 `SPEED 2` is required: without it the paper advances too fast, the three-dot keychain
-QR comes out squashed and does not scan.
+QR comes out squashed and does not scan. The exact stream that printed and scanned on
+the Aiyin for the keychain tag is
+`SIZE 63 mm,22 mm\r\nGAP 3 mm,0 mm\r\nDIRECTION 1\r\nREFERENCE 0,0\r\nSPEED 2\r\nDENSITY 12\r\nCLS\r\nBITMAP 0,0,63,176,0,<bytes>\r\nPRINT <copies>\r\n`.
 
 **Media**
 
 | Media | Size | Bitmap | Layout |
 |---|---|---|---|
-| `keychain_tag_63x22` | 63x22 mm | 504x176 dots | The left 30 mm is the non-printable tail. The printable 33x22 mm area is folded horizontally into two faces of about 31x11 mm, with 1 mm of margin around the fold. The bottom face is the front; the top face is the back, rotated 180 degrees. The 75x75-dot QR is centered vertically in the front face (y=88 to y=176, at y=94), never at the edge, because the printer can shift about 0.7 mm. |
-| `label_2x1` | 51x25 mm (2x1") | 408x200 dots | One face. The QR is centered in its half; the text is in the other half. |
+| `keychain_tag_63x22` | 63x22 mm | 504x176 dots | The left 30 mm is the non-printable tail. The printable 33x22 mm area is folded horizontally into two faces of about 31x11 mm, with 1 mm of margin around the fold. The bottom face is the front; the top face is the back, rotated 180 degrees. The 75x75-dot QR is placed at x=266, y=94 (the 88..176 front face, vertically centered), never at the edge, because the printer can shift about 0.7 mm. The store name sits to the right of the QR in bold at 18 dots, shrinking to no less than 14 dots or wrapping to two lines to fit. The back face uses a 14-dot product name (up to two lines), 12-dot option values and the full SKU at 14 dots, never truncated, all inside the 1 mm fold margin. |
+| `label_2x1` | 51x25 mm (2x1") | 408x200 dots | One face. The QR is centered in its half; the text is in the other half, with the store name in bold. |
 
 **Content**
 
 | Media | Text | QR |
 |---|---|---|
-| `keychain_tag_63x22` | Front: the store name and the QR. Back: the product name (up to two lines, with the variant's option values if they fit, truncated if not) and the full SKU. | The short link `HTTPS://Q.BERLEKGROUP.COM/C/<CODE>` written in uppercase, error correction M, 3 dots per module, a 75x75-dot symbol (25 modules, 9.4 mm), with a white quiet margin, centered vertically at y=94 of the 88..176 face. |
-| `label_2x1` | The store name, the product name, the variant's option values and the full SKU. | The normal link exactly as generated, not uppercased, error correction M, 5 dots per module, 33 modules (20.6 mm), with a white quiet margin. |
+| `keychain_tag_63x22` | Front: the store name to the right of the QR in bold. Back: the product name at 14 dots (up to two lines, with the variant's option values at 12 dots if they fit, truncated if not) and the full SKU at 14 dots, never truncated, inside the 1 mm fold margin. | The short link `HTTPS://Q.BERLEKGROUP.COM/C/<CODE>` written in uppercase, error correction M, 3 dots per module, a 75x75-dot symbol (25 modules, 9.4 mm), with a white quiet margin, at x=266 on the 88..176 front face, vertically centered at y=94. |
+| `label_2x1` | The store name in bold, the product name, the variant's option values and the full SKU. | The normal link exactly as generated, not uppercased, error correction M, 5 dots per module, 33 modules (20.6 mm), with a white quiet margin. |
 
 - Neither format prints a price (ADR-0038).
-- The label's variant text is the category's option values in schema order, joined with
-  `" · "`; the SKU is never truncated.
+- The label's variant text is the category's option value labels in schema order, joined
+  with `" · "`; the SKU is never truncated.
 - The keychain QR is on the bottom face; the back face is rotated 180 degrees so both
   faces read upright once the tag is folded.
 - The `2x1` label is used for every pack variant, whatever its category's
@@ -159,6 +166,10 @@ QR comes out squashed and does not scan.
 
 **Owner:** Phase 4c
 
-A print job keeps its status for 30 days. A maintenance task prunes the rendered payload
-of older jobs and keeps the status row, so recent troubleshooting still works without
-keeping label images forever.
+A print job keeps its status for 30 days. The Celery task
+`apps.printing.tasks.prune_print_job_payloads` (daily, and callable for one store)
+blanks the rendered payload of `printed` and `failed` jobs older than 30 days, records
+`payload_pruned_at` and keeps the status row, so recent troubleshooting still works
+without keeping label images forever. A `pending` or `claimed` job older than 30 days
+keeps its payload: it must never be claimed with an empty payload and reported printed
+with nothing printed.

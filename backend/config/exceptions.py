@@ -34,6 +34,14 @@ from apps.photos.domain.errors import (
     RedoExhausted,
     TooManyPixels,
 )
+from apps.printing.domain.errors import (
+    AgentTokenInvalid,
+    InvalidPrinterRole,
+    InvalidPrintJob,
+    PrintJobNotClaimed,
+    PrintJobNotPending,
+    PrintJobResultConflict,
+)
 from apps.shared.domain.exceptions import (
     DomainError,
     NotFoundError,
@@ -78,6 +86,12 @@ DOMAIN_ERROR_STATUS = {
     CannotRemove: status.HTTP_409_CONFLICT,
     CannotDiscard: status.HTTP_409_CONFLICT,
     ConcurrentModification: status.HTTP_409_CONFLICT,
+    AgentTokenInvalid: status.HTTP_401_UNAUTHORIZED,
+    InvalidPrintJob: status.HTTP_400_BAD_REQUEST,
+    InvalidPrinterRole: status.HTTP_400_BAD_REQUEST,
+    PrintJobNotPending: status.HTTP_409_CONFLICT,
+    PrintJobNotClaimed: status.HTTP_409_CONFLICT,
+    PrintJobResultConflict: status.HTTP_409_CONFLICT,
 }
 
 CODE_BY_STATUS = {

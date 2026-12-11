@@ -28,6 +28,7 @@ urlpatterns = [
     ),
     path("catalog/", include("apps.catalog.urls")),
     path("health/", include("apps.health.urls")),
+    path("printing/", include("apps.printing.interfaces.urls")),
     path("auth/", include("apps.accounts.urls")),
     path("me/", MeView.as_view(), name="me"),
     path("staff/", include("apps.catalog.staff_urls")),

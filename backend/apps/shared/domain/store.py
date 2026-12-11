@@ -35,3 +35,4 @@ class StoreReference:
 
     id: int
     slug: str
+    name: str = ""
