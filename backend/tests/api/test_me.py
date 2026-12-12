@@ -77,6 +77,26 @@ def test_user_with_one_store_gets_its_store_role_and_sorted_permissions(client, 
     }
 
 
+def test_owner_gets_the_manage_categories_permission(client, home, user):
+    grant_membership(user=user, store=home, role_name="owner")
+
+    response = get_me(client, user)
+
+    assert response.status_code == 200
+    assert "catalog.manage_categories" in response.json()["memberships"][0]["permissions"]
+
+
+def test_store_admin_does_not_get_the_manage_categories_permission(client, home, user):
+    grant_membership(user=user, store=home, role_name="store_admin")
+
+    response = get_me(client, user)
+
+    assert response.status_code == 200
+    permissions = response.json()["memberships"][0]["permissions"]
+    assert "catalog.manage" in permissions
+    assert "catalog.manage_categories" not in permissions
+
+
 def test_user_with_two_stores_gets_both_memberships(client, home, anime, user):
     home.name = "Alpha Store"
     home.save()
