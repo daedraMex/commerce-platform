@@ -64,6 +64,84 @@ test("publishes one product from its detail page", async ({
   ).toBeVisible();
 });
 
+test("unpublishes a product from its detail page", async ({
+  page,
+}, testInfo) => {
+  await signIn(page);
+  await openProducts(page);
+
+  const results = page.getByRole("list", { name: "Productos" });
+  const productLink = results.getByRole("link", { name: /Frazada Térmica/ });
+  await expect(productLink.getByText("Publicado")).toBeVisible();
+  await productLink.click();
+
+  await expect(page).toHaveURL(/\/anime\/products\/12$/);
+  const toggle = page.getByRole("switch", {
+    name: "Mostrar en la tienda en línea",
+  });
+  await expect(toggle).toBeChecked();
+
+  await toggle.click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Producto oculto en línea.",
+  );
+  await expect(toggle).not.toBeChecked();
+  await attachScreenshot(page, testInfo, "products-unpublish-detail-hidden.png");
+
+  await page.getByRole("link", { name: "Volver a Productos" }).click();
+  await expect(page).toHaveURL(/\/anime\/products$/);
+  await expect(
+    results
+      .getByRole("link", { name: /Frazada Térmica/ })
+      .getByText("Oculto en línea"),
+  ).toBeVisible();
+});
+
+test("clears the selection when the page changes", async ({
+  page,
+}, testInfo) => {
+  await signIn(page);
+  await openProducts(page);
+
+  const actions = page.getByRole("group", {
+    name: "Acciones de publicación",
+  });
+
+  await page
+    .getByRole("checkbox", { name: "Seleccionar Frazada Térmica" })
+    .check();
+  await expect(actions).toContainText("1 seleccionado");
+
+  await page.getByLabel("Tienda").selectOption("home");
+  await expect(page).toHaveURL(/\/home\/products$/);
+  await expect(actions).toHaveCount(0);
+
+  const results = page.getByRole("list", { name: "Productos" });
+  await page
+    .getByRole("checkbox", {
+      name: "Seleccionar Artículo Hogar 1",
+      exact: true,
+    })
+    .check();
+  await expect(actions).toContainText("1 seleccionado");
+  await attachScreenshot(
+    page,
+    testInfo,
+    "products-publish-page1-selection.png",
+  );
+
+  await page.getByRole("button", { name: "Siguiente" }).click();
+  await expect(page.getByText("Página 2")).toBeVisible();
+  await expect(actions).toHaveCount(0);
+  await expect(
+    results.getByText("Artículo Hogar 20", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    results.getByText("Artículo Hogar 1", { exact: true }),
+  ).toHaveCount(0);
+  await attachScreenshot(page, testInfo, "products-publish-page2.png");
+});
+
 test("publishes several products and unpublishes them from the list", async ({
   page,
 }, testInfo) => {

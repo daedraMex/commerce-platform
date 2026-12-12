@@ -17,7 +17,7 @@ import { problemDetail } from "../lib/problem";
 import { productsQueryKey } from "../lib/queries";
 import { toProductListItem } from "../types";
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 20;
 
 type ProductsListProps = {
   store: string;
@@ -46,6 +46,13 @@ export function ProductsList({ store }: ProductsListProps) {
 
   const results = products.data?.results.map(toProductListItem) ?? [];
   const hasResults = results.length > 0;
+
+  const goToPage = (update: (current: number) => number) => {
+    setSelected(new Set());
+    setMessage(null);
+    setError(null);
+    setPage(update);
+  };
 
   const toggleSelected = (productId: number) => {
     setSelected((current) => {
@@ -171,7 +178,7 @@ export function ProductsList({ store }: ProductsListProps) {
                       aria-label={t("selectProduct", { name: product.name })}
                       checked={selected.has(product.id)}
                       onChange={() => toggleSelected(product.id)}
-                      className="mt-8 size-4 shrink-0"
+                       className="self-center size-4 shrink-0"
                     />
                     <Link
                       href={`${storeHref(store, "products")}/${product.id}`}
@@ -243,7 +250,7 @@ export function ProductsList({ store }: ProductsListProps) {
               variant="outline"
               size="sm"
               disabled={!products.data?.previous}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              onClick={() => goToPage((current) => Math.max(1, current - 1))}
             >
               {t("previous")}
             </Button>
@@ -254,7 +261,7 @@ export function ProductsList({ store }: ProductsListProps) {
               variant="outline"
               size="sm"
               disabled={!products.data?.next}
-              onClick={() => setPage((current) => current + 1)}
+              onClick={() => goToPage((current) => current + 1)}
             >
               {t("next")}
             </Button>

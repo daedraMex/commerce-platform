@@ -173,6 +173,16 @@ const HOME_PHOTO_PRODUCTS: MockPhotoProduct[] = [
     needs_main_image: true,
     main_image: null,
   },
+  ...Array.from({ length: 20 }, (_, index) => ({
+    id: 31 + index,
+    name: `Artículo Hogar ${index + 1}`,
+    slug: `articulo-hogar-${index + 1}`,
+    category: { name: "Frazada", slug: "frazada" },
+    is_active: true,
+    is_published: false,
+    needs_main_image: false,
+    main_image: MAIN_IMAGE,
+  })),
 ];
 
 const PHOTO_PRODUCTS_BY_STORE: Record<string, MockPhotoProduct[]> = {
