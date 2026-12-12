@@ -3,17 +3,21 @@
 import * as React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { keepPreviousData } from "@tanstack/react-query";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { ImageOff, Plus } from "lucide-react";
 
-import { useApiV1StaffProductsList } from "@commerce-platform/api-client";
+import {
+  useApiV1StaffProductsList,
+  useApiV1StaffProductsPublishCreate,
+} from "@commerce-platform/api-client";
 
 import { Button } from "@/components/atoms/button";
 import { storeHref } from "@/lib/store-path";
+import { problemDetail } from "../lib/problem";
 import { productsQueryKey } from "../lib/queries";
 import { toProductListItem } from "../types";
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 20;
 
 type ProductsListProps = {
   store: string;
@@ -21,7 +25,12 @@ type ProductsListProps = {
 
 export function ProductsList({ store }: ProductsListProps) {
   const t = useTranslations("Products");
+  const queryClient = useQueryClient();
+  const publish = useApiV1StaffProductsPublishCreate();
   const [page, setPage] = React.useState(1);
+  const [selected, setSelected] = React.useState<Set<number>>(() => new Set());
+  const [message, setMessage] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
 
   const params = React.useMemo(
     () => ({ include_inactive: true, page, page_size: PAGE_SIZE }),
@@ -37,6 +46,42 @@ export function ProductsList({ store }: ProductsListProps) {
 
   const results = products.data?.results.map(toProductListItem) ?? [];
   const hasResults = results.length > 0;
+
+  const goToPage = (update: (current: number) => number) => {
+    setSelected(new Set());
+    setMessage(null);
+    setError(null);
+    setPage(update);
+  };
+
+  const toggleSelected = (productId: number) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(productId)) {
+        next.delete(productId);
+      } else {
+        next.add(productId);
+      }
+      return next;
+    });
+  };
+
+  const runPublish = async (isPublished: boolean) => {
+    setError(null);
+    setMessage(null);
+    try {
+      await publish.mutateAsync({
+        data: { product_ids: [...selected], is_published: isPublished },
+      });
+      await queryClient.invalidateQueries({
+        queryKey: productsQueryKey(store, params),
+      });
+      setSelected(new Set());
+      setMessage(isPublished ? t("publishSuccess") : t("unpublishSuccess"));
+    } catch (caught) {
+      setError(problemDetail(caught) ?? t("publishError"));
+    }
+  };
 
   return (
     <main data-store={store} className="mx-auto w-full max-w-md p-3 sm:p-4">
@@ -84,15 +129,60 @@ export function ProductsList({ store }: ProductsListProps) {
             ) : null}
           </div>
 
+          {message ? (
+            <p role="status" className="mb-2 text-sm text-accent">
+              {message}
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="mb-2 text-sm text-red-600">
+              {error}
+            </p>
+          ) : null}
+
+          {selected.size > 0 ? (
+            <div
+              role="group"
+              aria-label={t("actionsLabel")}
+              className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-foreground/5 p-2"
+            >
+              <p className="text-xs font-medium text-foreground/70">
+                {t("selectionCount", { count: selected.size })}
+              </p>
+              <Button
+                size="sm"
+                disabled={publish.isPending}
+                onClick={() => runPublish(true)}
+              >
+                {t("publish")}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={publish.isPending}
+                onClick={() => runPublish(false)}
+              >
+                {t("unpublish")}
+              </Button>
+            </div>
+          ) : null}
+
           {hasResults ? (
             <ul aria-label={t("resultsLabel")} className="grid gap-2">
               {results.map((product) => {
                 const image = product.main_image;
                 return (
-                  <li key={product.id}>
+                  <li key={product.id} className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={t("selectProduct", { name: product.name })}
+                      checked={selected.has(product.id)}
+                      onChange={() => toggleSelected(product.id)}
+                       className="self-center size-4 shrink-0"
+                    />
                     <Link
                       href={`${storeHref(store, "products")}/${product.id}`}
-                      className="flex items-center gap-3 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       <div className="relative size-20 shrink-0 overflow-hidden rounded-md bg-foreground/5">
                         {image ? (
@@ -118,15 +208,28 @@ export function ProductsList({ store }: ProductsListProps) {
                         <p className="truncate text-xs text-foreground/60">
                           {product.category.name}
                         </p>
-                        <p
-                          className={
-                            product.is_active
-                              ? "mt-1 inline-block rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-medium text-accent"
-                              : "mt-1 inline-block rounded bg-foreground/10 px-1.5 py-0.5 text-[11px] font-medium text-foreground/60"
-                          }
-                        >
-                          {product.is_active ? t("active") : t("inactive")}
-                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <span
+                            className={
+                              product.is_active
+                                ? "inline-block rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-medium text-accent"
+                                : "inline-block rounded bg-foreground/10 px-1.5 py-0.5 text-[11px] font-medium text-foreground/60"
+                            }
+                          >
+                            {product.is_active ? t("active") : t("inactive")}
+                          </span>
+                          <span
+                            className={
+                              product.is_published
+                                ? "inline-block rounded bg-emerald-500/15 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
+                                : "inline-block rounded bg-foreground/10 px-1.5 py-0.5 text-[11px] font-medium text-foreground/60"
+                            }
+                          >
+                            {product.is_published
+                              ? t("published")
+                              : t("unpublished")}
+                          </span>
+                        </div>
                       </div>
                     </Link>
                   </li>
@@ -147,7 +250,7 @@ export function ProductsList({ store }: ProductsListProps) {
               variant="outline"
               size="sm"
               disabled={!products.data?.previous}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              onClick={() => goToPage((current) => Math.max(1, current - 1))}
             >
               {t("previous")}
             </Button>
@@ -158,7 +261,7 @@ export function ProductsList({ store }: ProductsListProps) {
               variant="outline"
               size="sm"
               disabled={!products.data?.next}
-              onClick={() => setPage((current) => current + 1)}
+              onClick={() => goToPage((current) => current + 1)}
             >
               {t("next")}
             </Button>

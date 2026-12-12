@@ -10,7 +10,7 @@ export default async function ProductsPage({
 
   return (
     <PermissionGate store={store} permission="catalog.manage">
-      <ProductsList store={store} />
+      <ProductsList key={store} store={store} />
     </PermissionGate>
   );
 }
