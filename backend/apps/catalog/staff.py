@@ -96,7 +96,9 @@ def create_supplier(store, *, name):
         existing = next(
             (
                 supplier
-                for supplier in Supplier.objects.filter(store_id=store.id)
+                for supplier in Supplier.objects.filter(store_id=store.id).order_by(
+                    "-is_active", "id"
+                )
                 if _same_supplier_name(supplier.name, normalized)
             ),
             None,

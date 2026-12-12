@@ -331,6 +331,22 @@ def test_staff_create_a_supplier_reactivates_an_inactive_same_name(client, home,
     assert Supplier.objects.filter(store=home).count() == 1
 
 
+def test_staff_create_a_supplier_prefers_the_active_same_name_over_an_inactive_one(
+    client, home, user
+):
+    grant_membership(user=user, store=home, role_name="content_editor")
+    inactive = Supplier.objects.create(store=home, name="Beka", is_active=False)
+    active = Supplier.objects.create(store=home, name="beka")
+
+    response = post_supplier(client, user, {"name": "  Beka "})
+
+    assert response.status_code == 200
+    assert response.json() == {"id": active.id, "name": "beka"}
+    inactive.refresh_from_db()
+    assert inactive.is_active is False
+    assert Supplier.objects.filter(store=home).count() == 2
+
+
 def test_staff_create_a_supplier_rejects_the_reserved_placeholder_name(client, home, user):
     grant_membership(user=user, store=home, role_name="content_editor")
 

@@ -57,6 +57,10 @@ function normalizeSearch(text: string) {
     .toLowerCase();
 }
 
+function normalizeName(text: string) {
+  return text.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 type SearchableComboboxProps = {
   id: string;
   label: string;
@@ -71,7 +75,7 @@ type SearchableComboboxProps = {
   onChange: (value: string) => void;
 };
 
-function SearchableCombobox({
+export function SearchableCombobox({
   id,
   label,
   value,
@@ -96,8 +100,12 @@ function SearchableCombobox({
         normalizeSearch(option.label).includes(normalizedQuery),
       )
     : options;
+  const trimmedQuery = query.trim();
+  const hasExactMatch = options.some(
+    (option) => normalizeName(option.label) === normalizeName(trimmedQuery),
+  );
   const canCreate =
-    Boolean(onCreate) && query.trim().length > 0 && matches.length === 0;
+    Boolean(onCreate) && trimmedQuery.length > 0 && !hasExactMatch;
 
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
@@ -305,12 +313,15 @@ function NewProductFields({
     value: category.slug,
     label: category.name,
   }));
-  const supplierOptions: ComboboxOption[] = suppliers
-    .filter((supplier) => supplier.name !== PLACEHOLDER_SUPPLIER)
-    .map((supplier) => ({
-      value: String(supplier.id),
-      label: supplier.name,
-    }));
+  const supplierOptions: ComboboxOption[] = [
+    { value: "", label: PLACEHOLDER_SUPPLIER },
+    ...suppliers
+      .filter((supplier) => supplier.name !== PLACEHOLDER_SUPPLIER)
+      .map((supplier) => ({
+        value: String(supplier.id),
+        label: supplier.name,
+      })),
+  ];
 
   const [categorySlug, setCategorySlug] = React.useState(
     categories[0]?.slug ?? "",

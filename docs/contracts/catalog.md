@@ -329,7 +329,8 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
 - `POST /api/v1/staff/suppliers/` takes `{name}`, trims it and collapses its spaces, and
   returns `{id, name}`. A new supplier returns `201`. Deduplication is by store, ignoring
   case and spacing, under the store lock: an active supplier with that name returns `200`
-  with its record, and an inactive one is reactivated and returned `200`. The placeholder
+  with its record (an active match is preferred over an inactive one), and an inactive one
+  is reactivated and returned `200` only when no active match exists. The placeholder
   name "Por definir" is reserved and returns `400` with the stable code
   `supplier_name_reserved`. Another store's supplier is never returned, reused or
   created.
