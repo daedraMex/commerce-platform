@@ -15,6 +15,7 @@ from apps.catalog.services import (
     StoreMismatch,
     VariantNotFound,
 )
+from apps.catalog.staff import SupplierNameReserved
 from apps.photos.domain.errors import (
     AttemptsExhausted,
     CannotApply,
@@ -55,6 +56,7 @@ DOMAIN_ERROR_STATUS = {
     StoreHeaderMissingError: status.HTTP_400_BAD_REQUEST,
     StoreHeaderInvalidError: status.HTTP_400_BAD_REQUEST,
     StoreNotFoundError: status.HTTP_400_BAD_REQUEST,
+    SupplierNameReserved: status.HTTP_400_BAD_REQUEST,
     StoreMismatch: status.HTTP_404_NOT_FOUND,
     ProductImageNotFound: status.HTTP_404_NOT_FOUND,
     VariantNotFound: status.HTTP_404_NOT_FOUND,

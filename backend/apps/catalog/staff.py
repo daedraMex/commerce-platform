@@ -13,10 +13,17 @@ from django.utils import timezone
 
 from apps.catalog.models import Category, Design, Product, ProductMedia, ProductVariant, Supplier
 from apps.catalog.rules import slugify
-from apps.shared.domain.exceptions import NotFoundError
+from apps.shared.domain.exceptions import DomainError, NotFoundError
+from apps.stores.services import lock_store
 
 PLACEHOLDER_SUPPLIER_NAME = "Por definir"
 DEFAULT_COST = Decimal("0.00")
+
+
+class SupplierNameReserved(DomainError):
+    """A supplier cannot take the placeholder supplier's reserved name."""
+
+    code = "supplier_name_reserved"
 
 
 def _full_save(instance):
@@ -61,6 +68,50 @@ def _supplier_for_create(store, supplier_id):
     if supplier is None:
         raise ValidationError({"supplier": "No active supplier matches this id in this store."})
     return supplier
+
+
+def _normalize_supplier_name(name):
+    return " ".join((name or "").split())
+
+
+def _same_supplier_name(left, right):
+    return _normalize_supplier_name(left).casefold() == _normalize_supplier_name(right).casefold()
+
+
+def create_supplier(store, *, name):
+    """Create or reuse a supplier of this store, ignoring case and spacing.
+
+    The store row is locked so two concurrent entries cannot both create the same
+    supplier. It returns the supplier and whether it was created (201) or reused
+    (200). The placeholder "Por definir" is reserved and never user-created.
+    """
+    normalized = _normalize_supplier_name(name)
+    if not normalized:
+        raise ValidationError({"name": "Add a supplier name."})
+    if _same_supplier_name(normalized, PLACEHOLDER_SUPPLIER_NAME):
+        raise SupplierNameReserved(f'The supplier name "{PLACEHOLDER_SUPPLIER_NAME}" is reserved.')
+
+    with transaction.atomic():
+        lock_store(store.id)
+        existing = next(
+            (
+                supplier
+                for supplier in Supplier.objects.filter(store_id=store.id).order_by(
+                    "-is_active", "id"
+                )
+                if _same_supplier_name(supplier.name, normalized)
+            ),
+            None,
+        )
+        if existing is not None:
+            if not existing.is_active:
+                existing.is_active = True
+                _full_save(existing)
+            return existing, False
+
+        supplier = Supplier(store_id=store.id, name=normalized, is_active=True)
+        _full_save(supplier)
+        return supplier, True
 
 
 def _design_for(store, name, supplier):

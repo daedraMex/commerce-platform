@@ -326,6 +326,14 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
 - `GET /api/v1/staff/suppliers/` returns the store's active suppliers as `id` and `name`
   in name order, for the entry screen's supplier selector. It never returns another
   store's suppliers.
+- `POST /api/v1/staff/suppliers/` takes `{name}`, trims it and collapses its spaces, and
+  returns `{id, name}`. A new supplier returns `201`. Deduplication is by store, ignoring
+  case and spacing, under the store lock: an active supplier with that name returns `200`
+  with its record (an active match is preferred over an inactive one), and an inactive one
+  is reactivated and returned `200` only when no active match exists. The placeholder
+  name "Por definir" is reserved and returns `400` with the stable code
+  `supplier_name_reserved`. Another store's supplier is never returned, reused or
+  created.
 - `POST /api/v1/staff/products/` creates a product with its category, name, description,
   attributes, optional `supplier` and one or more variants in one transaction. The request
   never carries a SKU: each variant gets one from `build_sku` using its category's

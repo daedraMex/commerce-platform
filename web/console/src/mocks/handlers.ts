@@ -1423,6 +1423,62 @@ export const handlers = [
     return HttpResponse.json(staffSuppliersFor(store));
   }),
 
+  http.post("*/api/v1/staff/suppliers/", async ({ request }) => {
+    if (!authorized(request)) {
+      return problem(
+        401,
+        "not_authenticated",
+        "Authentication credentials were not provided.",
+      );
+    }
+
+    const store = request.headers.get("X-Store");
+    if (!store) {
+      return problem(
+        400,
+        "store_header_missing",
+        "The X-Store header is required.",
+      );
+    }
+    if (!PHOTO_PRODUCTS_BY_STORE[store]) {
+      return problem(400, "store_not_found", "No store matches this slug.");
+    }
+
+    let body: { name?: string };
+    try {
+      body = (await request.json()) as { name?: string };
+    } catch {
+      return problem(400, "validation_error", "The body must be JSON.");
+    }
+
+    const name = (body.name ?? "").trim().replace(/\s+/g, " ");
+    if (!name) {
+      return problem(400, "validation_error", "The name is required.");
+    }
+    if (name.toLowerCase() === PLACEHOLDER_SUPPLIER.name.toLowerCase()) {
+      return problem(
+        400,
+        "supplier_name_reserved",
+        'The supplier name "Por definir" is reserved.',
+      );
+    }
+
+    const suppliers = STAFF_SUPPLIERS_BY_STORE[store];
+    const existing = suppliers.find(
+      (supplier) => normalize(supplier.name) === normalize(name),
+    );
+    if (existing) {
+      return HttpResponse.json(existing);
+    }
+
+    const supplier: StaffSupplier = {
+      id: Math.max(0, ...suppliers.map((item) => item.id)) + 1,
+      name,
+    };
+    suppliers.push(supplier);
+    return HttpResponse.json(supplier, { status: 201 });
+  }),
+
   http.get("*/api/v1/staff/products/:id/", ({ request, params }) => {
     if (!authorized(request)) {
       return problem(

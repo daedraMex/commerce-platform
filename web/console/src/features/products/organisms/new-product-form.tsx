@@ -5,18 +5,29 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronsUpDown, Plus, Trash2 } from "lucide-react";
 
 import {
   useApiV1StaffCategoriesList,
   useApiV1StaffProductsCreate,
+  useApiV1StaffSuppliersCreate,
   useApiV1StaffSuppliersList,
   type StaffCategory,
   type StaffSupplier,
 } from "@commerce-platform/api-client";
 
 import { Button } from "@/components/atoms/button";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/atoms/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/atoms/popover";
 import { storeHref } from "@/lib/store-path";
+import { cn } from "@/lib/utils";
 import {
   attributesPayload,
   defaultAttributes,
@@ -33,6 +44,185 @@ import {
 } from "../lib/queries";
 
 const PLACEHOLDER_SUPPLIER = "Por definir";
+
+type ComboboxOption = {
+  value: string;
+  label: string;
+};
+
+function normalizeSearch(text: string) {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function normalizeName(text: string) {
+  return text.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+type SearchableComboboxProps = {
+  id: string;
+  label: string;
+  value: string;
+  options: ComboboxOption[];
+  placeholder?: string;
+  searchPlaceholder: string;
+  emptyText: string;
+  createLabel?: (text: string) => string;
+  onCreate?: (text: string) => Promise<void>;
+  createErrorText?: string;
+  onChange: (value: string) => void;
+};
+
+export function SearchableCombobox({
+  id,
+  label,
+  value,
+  options,
+  placeholder,
+  searchPlaceholder,
+  emptyText,
+  createLabel,
+  onCreate,
+  createErrorText,
+  onChange,
+}: SearchableComboboxProps) {
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const [creating, setCreating] = React.useState(false);
+  const [createError, setCreateError] = React.useState<string | null>(null);
+
+  const selected = options.find((option) => option.value === value);
+  const normalizedQuery = normalizeSearch(query);
+  const matches = normalizedQuery
+    ? options.filter((option) =>
+        normalizeSearch(option.label).includes(normalizedQuery),
+      )
+    : options;
+  const trimmedQuery = query.trim();
+  const hasExactMatch = options.some(
+    (option) => normalizeName(option.label) === normalizeName(trimmedQuery),
+  );
+  const canCreate =
+    Boolean(onCreate) && trimmedQuery.length > 0 && !hasExactMatch;
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next) {
+      setQuery("");
+      setCreateError(null);
+    }
+  };
+
+  const handleCreate = async () => {
+    if (!onCreate) {
+      return;
+    }
+    const text = query.trim();
+    if (!text) {
+      return;
+    }
+    setCreating(true);
+    setCreateError(null);
+    try {
+      await onCreate(text);
+      setOpen(false);
+    } catch (caught) {
+      setCreateError(problemDetail(caught) ?? createErrorText ?? "");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-1 text-sm font-medium">
+      <label htmlFor={id}>{label}</label>
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        <PopoverTrigger asChild>
+          <button
+            id={id}
+            type="button"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={`${id}-list`}
+            className="flex w-full items-center justify-between rounded-lg border border-border bg-background p-2 text-sm font-normal"
+          >
+            <span className={cn(!selected && "text-foreground/60")}>
+              {selected?.label ?? placeholder}
+            </span>
+            <ChevronsUpDown
+              aria-hidden="true"
+              className="size-4 shrink-0 opacity-50"
+            />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          className="w-[var(--radix-popover-trigger-width)] min-w-[12rem] p-0"
+        >
+          <Command shouldFilter={false}>
+            <CommandInput
+              value={query}
+              onValueChange={setQuery}
+              placeholder={searchPlaceholder}
+            />
+            <CommandList id={`${id}-list`}>
+              {matches.length === 0 && !canCreate ? (
+                <CommandEmpty>{emptyText}</CommandEmpty>
+              ) : null}
+              {matches.length > 0 ? (
+                <CommandGroup>
+                  {matches.map((option) => (
+                    <CommandItem
+                      key={option.value}
+                      value={option.value}
+                      onSelect={() => {
+                        onChange(option.value);
+                        setOpen(false);
+                      }}
+                    >
+                      <Check
+                        aria-hidden="true"
+                        className={cn(
+                          "size-4",
+                          value === option.value ? "opacity-100" : "opacity-0",
+                        )}
+                      />
+                      {option.label}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ) : null}
+              {canCreate ? (
+                <CommandGroup>
+                  <CommandItem
+                    value={`create-${query.trim()}`}
+                    disabled={creating}
+                    onSelect={() => {
+                      void handleCreate();
+                    }}
+                  >
+                    <Plus aria-hidden="true" className="size-4" />
+                    {createLabel ? createLabel(query.trim()) : query.trim()}
+                  </CommandItem>
+                </CommandGroup>
+              ) : null}
+            </CommandList>
+            {createError ? (
+              <p
+                role="alert"
+                className="border-t border-border p-2 text-xs text-red-600"
+              >
+                {createError}
+              </p>
+            ) : null}
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </div>
+  );
+}
 
 type NewProductFormProps = {
   store: string;
@@ -117,6 +307,21 @@ function NewProductFields({
   const router = useRouter();
   const queryClient = useQueryClient();
   const create = useApiV1StaffProductsCreate();
+  const createSupplier = useApiV1StaffSuppliersCreate();
+
+  const categoryOptions: ComboboxOption[] = categories.map((category) => ({
+    value: category.slug,
+    label: category.name,
+  }));
+  const supplierOptions: ComboboxOption[] = [
+    { value: "", label: PLACEHOLDER_SUPPLIER },
+    ...suppliers
+      .filter((supplier) => supplier.name !== PLACEHOLDER_SUPPLIER)
+      .map((supplier) => ({
+        value: String(supplier.id),
+        label: supplier.name,
+      })),
+  ];
 
   const [categorySlug, setCategorySlug] = React.useState(
     categories[0]?.slug ?? "",
@@ -140,6 +345,16 @@ function NewProductFields({
     setCategorySlug(slug);
     setAttributes(defaultAttributes(next?.attributes ?? []));
     setVariants(next ? [newVariantDraft(next.options)] : []);
+  };
+
+  const createSupplierFromName = async (supplierName: string) => {
+    const created = await createSupplier.mutateAsync({
+      data: { name: supplierName },
+    });
+    await queryClient.invalidateQueries({
+      queryKey: staffSuppliersQueryKey(store),
+    });
+    setSupplierId(String(created.id));
   };
 
   const updateVariant = (key: string, patch: Partial<VariantDraft>) => {
@@ -231,38 +446,30 @@ function NewProductFields({
       <p className="mb-4 text-sm text-foreground/60">{t("newSubtitle")}</p>
 
       <form onSubmit={submit} className="grid gap-4">
-        <label className="grid gap-1 text-sm font-medium">
-          {t("category")}
-          <select
-            className="rounded-lg border border-border bg-background p-2 text-sm"
-            value={selected.slug}
-            onChange={(event) => changeCategory(event.target.value)}
-          >
-            {categories.map((category) => (
-              <option key={category.slug} value={category.slug}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SearchableCombobox
+          id="product-category"
+          label={t("category")}
+          value={selected.slug}
+          options={categoryOptions}
+          placeholder={selected.name}
+          searchPlaceholder={t("categorySearch")}
+          emptyText={t("noCategoryResults")}
+          onChange={changeCategory}
+        />
 
-        <label className="grid gap-1 text-sm font-medium">
-          {t("supplier")}
-          <select
-            className="rounded-lg border border-border bg-background p-2 text-sm"
-            value={supplierId}
-            onChange={(event) => setSupplierId(event.target.value)}
-          >
-            <option value="">{t("supplierDefault")}</option>
-            {suppliers
-              .filter((supplier) => supplier.name !== PLACEHOLDER_SUPPLIER)
-              .map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>
-                  {supplier.name}
-                </option>
-              ))}
-          </select>
-        </label>
+        <SearchableCombobox
+          id="product-supplier"
+          label={t("supplier")}
+          value={supplierId}
+          options={supplierOptions}
+          placeholder={t("supplierDefault")}
+          searchPlaceholder={t("supplierSearch")}
+          emptyText={t("noSupplierResults")}
+          createLabel={(text) => t("createSupplier", { name: text })}
+          onCreate={createSupplierFromName}
+          createErrorText={t("supplierCreateError")}
+          onChange={setSupplierId}
+        />
 
         <label className="grid gap-1 text-sm font-medium">
           {t("name")}
