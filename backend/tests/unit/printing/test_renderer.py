@@ -4,6 +4,13 @@ from PIL import Image, ImageDraw
 from apps.printing.domain.job import PrintMedia
 from apps.printing.domain.label import LabelContent
 from apps.printing.infrastructure.renderer import (
+    KEYCHAIN_HEIGHT_DOTS,
+    KEYCHAIN_OUTER_MARGIN,
+    KEYCHAIN_TAIL_DOTS,
+    KEYCHAIN_TAIL_MARGIN,
+    KEYCHAIN_WIDTH_DOTS,
+    LABEL_TEXT_RIGHT_MARGIN,
+    LABEL_WIDTH_DOTS,
     TsplLabelRenderer,
     _font,
     decode_qr,
@@ -21,6 +28,14 @@ CONTENT = LabelContent(
 KEYCHAIN_LINK = "https://q.berlekgroup.com/c/ACDE"
 NORMAL_LINK = "https://q.berlekgroup.com/home/LLA-00001-PZA-TANJIRO"
 
+LONG_CONTENT = LabelContent(
+    store_name="Kawaii Stationery Boutique",
+    product_name="Llavero de Tanjiro Kamado edicion limitada",
+    sku="LAC-00012-PZA-TANJIRO",
+    option_text="Pieza · Tanjiro Kamado edicion especial",
+    link="",
+)
+
 
 def render(media, link):
     content = LabelContent(
@@ -32,6 +47,53 @@ def render(media, link):
         code="ACDE" if media is PrintMedia.KEYCHAIN_TAG_63X22 else "",
     )
     return TsplLabelRenderer().render(content, media, copies=2)
+
+
+def render_long(media):
+    content = LabelContent(
+        store_name=LONG_CONTENT.store_name,
+        product_name=LONG_CONTENT.product_name,
+        sku=LONG_CONTENT.sku,
+        option_text=LONG_CONTENT.option_text,
+        link=KEYCHAIN_LINK if media is PrintMedia.KEYCHAIN_TAG_63X22 else NORMAL_LINK,
+        code="ACDE" if media is PrintMedia.KEYCHAIN_TAG_63X22 else "",
+    )
+    return TsplLabelRenderer().render(content, media, copies=1)
+
+
+def _assert_clear(pixels, x_range, y_range):
+    for y in y_range:
+        for x in x_range:
+            assert pixels[x, y] != 0, (x, y)
+
+
+def test_keychain_tag_keeps_long_text_clear_of_the_tail_and_outer_margins():
+    payload = render_long(PrintMedia.KEYCHAIN_TAG_63X22)
+    pixels = image_from_payload(payload).load()
+    face_height = KEYCHAIN_HEIGHT_DOTS // 2
+
+    _assert_clear(
+        pixels,
+        range(KEYCHAIN_TAIL_DOTS, KEYCHAIN_TAIL_DOTS + KEYCHAIN_TAIL_MARGIN),
+        range(face_height),
+    )
+    _assert_clear(
+        pixels,
+        range(KEYCHAIN_WIDTH_DOTS - KEYCHAIN_OUTER_MARGIN, KEYCHAIN_WIDTH_DOTS),
+        range(KEYCHAIN_HEIGHT_DOTS),
+    )
+
+
+def test_label_2x1_keeps_long_text_clear_of_the_right_margin():
+    payload = render_long(PrintMedia.LABEL_2X1)
+    image = image_from_payload(payload)
+    pixels = image.load()
+
+    _assert_clear(
+        pixels,
+        range(LABEL_WIDTH_DOTS - LABEL_TEXT_RIGHT_MARGIN, LABEL_WIDTH_DOTS),
+        range(image.height),
+    )
 
 
 def test_keychain_tag_uses_the_63x22_media_and_the_tested_tspl_header():

@@ -119,14 +119,14 @@ the Aiyin for the keychain tag is
 
 | Media | Size | Bitmap | Layout |
 |---|---|---|---|
-| `keychain_tag_63x22` | 63x22 mm | 504x176 dots | The left 30 mm is the non-printable tail. The printable 33x22 mm area is folded horizontally into two faces of about 31x11 mm, with 1 mm of margin around the fold. The bottom face is the front; the top face is the back, rotated 180 degrees. The 75x75-dot QR is placed at x=266, y=94 (the 88..176 front face, vertically centered), never at the edge, because the printer can shift about 0.7 mm. The store name sits to the right of the QR in bold at 18 dots, shrinking to no less than 14 dots or wrapping to two lines to fit. The back face uses a 14-dot product name (up to two lines), 12-dot option values and the full SKU at 14 dots, never truncated, all inside the 1 mm fold margin. |
-| `label_2x1` | 51x25 mm (2x1") | 408x200 dots | One face. The QR is centered in its half; the text is in the other half, with the store name in bold. |
+| `keychain_tag_63x22` | 63x22 mm | 504x176 dots | The left 30 mm is the non-printable tail. The printable 33x22 mm area is folded horizontally into two faces of about 31x11 mm. The bottom face is the front; the top face is the back, rotated 180 degrees. The 75x75-dot QR is placed at x=266, y=94 (the 88..176 front face, vertically centered), never at the edge, because the printer can shift about 0.7 mm. The store name sits to the right of the QR in bold at 18 dots, shrinking to no less than 14 dots or wrapping to two lines to fit, keeping 16 dots to the outer edge. The back face uses a 14-dot product name (up to two lines), 12-dot option values and the full SKU at 14 dots, never truncated; because the die-cut face starts about 2 mm after the 30 mm tail, its text starts 16 dots from the outer edge and stops 24 dots before the tail side, a usable width of 224 dots. |
+| `label_2x1` | 51x25 mm (2x1") | 408x200 dots | One face. The QR is centered in its half; the text is in the other half, with the store name in bold, keeping 16 dots to the right edge. |
 
 **Content**
 
 | Media | Text | QR |
 |---|---|---|
-| `keychain_tag_63x22` | Front: the store name to the right of the QR in bold. Back: the product name at 14 dots (up to two lines, with the variant's option values at 12 dots if they fit, truncated if not) and the full SKU at 14 dots, never truncated, inside the 1 mm fold margin. | The short link `HTTPS://Q.BERLEKGROUP.COM/C/<CODE>` written in uppercase, error correction M, 3 dots per module, a 75x75-dot symbol (25 modules, 9.4 mm), with a white quiet margin, at x=266 on the 88..176 front face, vertically centered at y=94. |
+| `keychain_tag_63x22` | Front: the store name to the right of the QR in bold, 16 dots from the outer edge. Back: the product name at 14 dots (up to two lines, with the variant's option values at 12 dots if they fit, truncated if not) and the full SKU at 14 dots, never truncated, between 16 dots from the outer edge and 24 dots from the tail side. | The short link `HTTPS://Q.BERLEKGROUP.COM/C/<CODE>` written in uppercase, error correction M, 3 dots per module, a 75x75-dot symbol (25 modules, 9.4 mm), with a white quiet margin, at x=266 on the 88..176 front face, vertically centered at y=94. |
 | `label_2x1` | The store name in bold, the product name, the variant's option values and the full SKU. | The normal link exactly as generated, not uppercased, error correction M, 5 dots per module, 33 modules (20.6 mm), with a white quiet margin. |
 
 - Neither format prints a price (ADR-0038).
@@ -138,7 +138,8 @@ the Aiyin for the keychain tag is
   `label_format`; the keychain tag is only for a piece of a `keychain_tag` category.
 - Tests decode the QR of each format and assert the exact link and code; they also assert
   the media dimensions, the width in bytes, the header (including `SPEED 2`), the keychain
-  QR's vertical centering and that no price appears.
+  QR's vertical centering, that no price appears, and, with long text, that no black pixel
+  lands in the keychain tail/outer margins or the 2x1 right margin.
 
 ## printing.printer-roles
 

@@ -17,6 +17,9 @@ KEYCHAIN_TAIL_DOTS = 30 * DOTS_PER_MM
 KEYCHAIN_PRINTABLE_DOTS = KEYCHAIN_WIDTH_DOTS - KEYCHAIN_TAIL_DOTS
 KEYCHAIN_FACE_HEIGHT = KEYCHAIN_HEIGHT_DOTS // 2
 KEYCHAIN_FOLD_MARGIN = 1 * DOTS_PER_MM
+KEYCHAIN_OUTER_MARGIN = 2 * DOTS_PER_MM
+KEYCHAIN_TAIL_MARGIN = 3 * DOTS_PER_MM
+KEYCHAIN_BACK_MAX_WIDTH = KEYCHAIN_PRINTABLE_DOTS - KEYCHAIN_OUTER_MARGIN - KEYCHAIN_TAIL_MARGIN
 KEYCHAIN_QR_DOTS = 75
 KEYCHAIN_QR_MODULES = 25
 KEYCHAIN_QR_SCALE = KEYCHAIN_QR_DOTS // KEYCHAIN_QR_MODULES
@@ -32,6 +35,7 @@ LABEL_QR_MODULES = 33
 LABEL_QR_SCALE = 5
 LABEL_QR_DOTS = LABEL_QR_MODULES * LABEL_QR_SCALE
 LABEL_QR_VERSION = 4
+LABEL_TEXT_RIGHT_MARGIN = 2 * DOTS_PER_MM
 
 WHITE = 1
 BLACK = 0
@@ -62,7 +66,7 @@ class TsplLabelRenderer:
 
         draw = ImageDraw.Draw(image)
         text_x = KEYCHAIN_QR_X + KEYCHAIN_QR_DOTS + KEYCHAIN_TEXT_GAP
-        max_width = KEYCHAIN_WIDTH_DOTS - KEYCHAIN_FOLD_MARGIN - text_x
+        max_width = KEYCHAIN_WIDTH_DOTS - KEYCHAIN_OUTER_MARGIN - text_x
         font, lines = _fit_text(draw, content.store_name, (18, 16, 14), max_width, 2)
         line_height = font.size + 2
         y = KEYCHAIN_FACE_HEIGHT + (KEYCHAIN_FACE_HEIGHT - line_height * len(lines)) // 2
@@ -77,14 +81,14 @@ class TsplLabelRenderer:
     def _render_keychain_back(self, content: LabelContent) -> Image.Image:
         back = Image.new("1", (KEYCHAIN_PRINTABLE_DOTS, KEYCHAIN_FACE_HEIGHT), WHITE)
         draw = ImageDraw.Draw(back)
-        margin = KEYCHAIN_FOLD_MARGIN
-        max_width = KEYCHAIN_PRINTABLE_DOTS - 2 * margin
+        x = KEYCHAIN_OUTER_MARGIN
+        max_width = KEYCHAIN_BACK_MAX_WIDTH
 
         product_font = _font(14)
         product_lines, _ = _layout(draw, content.product_name, product_font, max_width, 2)
-        y = margin
+        y = KEYCHAIN_FOLD_MARGIN
         for line in product_lines:
-            draw.text((margin, y), line, font=product_font, fill=BLACK)
+            draw.text((x, y), line, font=product_font, fill=BLACK)
             y += product_font.size + 2
 
         if content.option_text:
@@ -93,16 +97,14 @@ class TsplLabelRenderer:
                 draw,
                 content.option_text,
                 option_font,
-                x=margin,
+                x=x,
                 y=y,
                 max_width=max_width,
             )
 
         sku_font = _font(14)
-        sku_y = KEYCHAIN_FACE_HEIGHT - margin - sku_font.size
-        _draw_fitted(
-            draw, content.sku, sku_font, x=margin, y=sku_y, max_width=max_width, truncate=False
-        )
+        sku_y = KEYCHAIN_FACE_HEIGHT - KEYCHAIN_FOLD_MARGIN - sku_font.size
+        _draw_fitted(draw, content.sku, sku_font, x=x, y=sku_y, max_width=max_width, truncate=False)
         return back
 
     def _render_2x1(self, content: LabelContent) -> Image.Image:
@@ -115,7 +117,7 @@ class TsplLabelRenderer:
 
         draw = ImageDraw.Draw(image)
         x = half + 10
-        max_width = LABEL_WIDTH_DOTS - x - 8
+        max_width = LABEL_WIDTH_DOTS - x - LABEL_TEXT_RIGHT_MARGIN
         y = 10
         _draw_fitted(draw, content.store_name, _font(13, bold=True), x=x, y=y, max_width=max_width)
         y += 22
