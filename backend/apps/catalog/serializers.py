@@ -79,6 +79,10 @@ class StaffSupplierSerializer(serializers.Serializer):
     name = serializers.CharField()
 
 
+class StaffSupplierCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200)
+
+
 class CollectionSummarySerializer(serializers.Serializer):
     name = serializers.CharField()
     slug = serializers.CharField()

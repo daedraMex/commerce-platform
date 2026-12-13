@@ -3,13 +3,19 @@
 import * as React from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ImageOff, Pencil } from "lucide-react";
 
-import { useApiV1StaffProductsRetrieve } from "@commerce-platform/api-client";
+import {
+  getApiV1StaffProductsListQueryKey,
+  useApiV1StaffProductsPartialUpdate,
+  useApiV1StaffProductsRetrieve,
+} from "@commerce-platform/api-client";
 
 import { Button } from "@/components/atoms/button";
 import { storeHref } from "@/lib/store-path";
 import { formatPrice } from "../lib/price";
+import { problemDetail } from "../lib/problem";
 import { productQueryKey } from "../lib/queries";
 import { toProductDetail } from "../types";
 
@@ -20,6 +26,14 @@ type ProductDetailProps = {
 
 export function ProductDetail({ store, productId }: ProductDetailProps) {
   const t = useTranslations("Products");
+  const queryClient = useQueryClient();
+  const update = useApiV1StaffProductsPartialUpdate();
+  const [publicationMessage, setPublicationMessage] = React.useState<
+    string | null
+  >(null);
+  const [publicationError, setPublicationError] = React.useState<string | null>(
+    null,
+  );
   const params = React.useMemo(() => ({ include_inactive: true }), []);
 
   const product = useApiV1StaffProductsRetrieve(productId, params, {
@@ -81,6 +95,30 @@ export function ProductDetail({ store, productId }: ProductDetailProps) {
 
   const item = toProductDetail(product.data);
   const image = item.main_image;
+  const hasCover = !item.needs_main_image;
+
+  const changePublication = async (isPublished: boolean) => {
+    setPublicationError(null);
+    setPublicationMessage(null);
+    try {
+      const updated = await update.mutateAsync({
+        id: item.id,
+        data: { is_published: isPublished },
+      });
+      queryClient.setQueryData(
+        productQueryKey(store, productId, params),
+        updated,
+      );
+      await queryClient.invalidateQueries({
+        queryKey: getApiV1StaffProductsListQueryKey(),
+      });
+      setPublicationMessage(
+        isPublished ? t("publishedSaved") : t("unpublishedSaved"),
+      );
+    } catch (caught) {
+      setPublicationError(problemDetail(caught) ?? t("publishError"));
+    }
+  };
 
   return (
     <main data-store={store} className="mx-auto w-full max-w-md p-3 sm:p-4">
@@ -128,6 +166,44 @@ export function ProductDetail({ store, productId }: ProductDetailProps) {
             {item.is_active ? t("active") : t("inactive")}
           </p>
         </div>
+
+        <section
+          aria-label={t("publicationLabel")}
+          className="mt-4 rounded-lg border border-border p-3"
+        >
+          <label className="flex items-start gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={item.is_published}
+              disabled={!hasCover || update.isPending}
+              onChange={(event) => changePublication(event.target.checked)}
+              className="mt-0.5 size-4 shrink-0"
+            />
+            {t("publishToggle")}
+          </label>
+          {!hasCover ? (
+            <p className="mt-2 text-xs text-foreground/60">
+              {t("publishNeedsCover")}{" "}
+              <Link
+                href={`${storeHref(store, "photos")}/new?product=${item.id}`}
+                className="font-medium text-accent underline"
+              >
+                {t("takeCoverPhoto")}
+              </Link>
+            </p>
+          ) : null}
+          {publicationMessage ? (
+            <p role="status" className="mt-2 text-sm text-accent">
+              {publicationMessage}
+            </p>
+          ) : null}
+          {publicationError ? (
+            <p role="alert" className="mt-2 text-sm text-red-600">
+              {publicationError}
+            </p>
+          ) : null}
+        </section>
 
         <section aria-label={t("variantsLabel")} className="mt-4">
           <h3 className="mb-2 text-sm font-semibold">{t("variantsLabel")}</h3>

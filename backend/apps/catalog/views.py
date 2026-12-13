@@ -38,6 +38,7 @@ from apps.catalog.serializers import (
     StaffProductSerializer,
     StaffProductsPublishSerializer,
     StaffProductUpdateSerializer,
+    StaffSupplierCreateSerializer,
     StaffSupplierSerializer,
     StaffVariantInputSerializer,
     VariantLookupSerializer,
@@ -45,6 +46,7 @@ from apps.catalog.serializers import (
 from apps.catalog.staff import (
     add_variant,
     create_product,
+    create_supplier,
     deactivate_variant,
     set_products_published,
     update_product,
@@ -695,6 +697,23 @@ STAFF_SUPPLIERS_EXAMPLE = OpenApiExample(
 )
 
 
+STAFF_SUPPLIER_WRITE_ERRORS = {
+    **{
+        key: value
+        for key, value in STAFF_WRITE_ERRORS.items()
+        if key[0] != status.HTTP_400_BAD_REQUEST
+    },
+    **problem_response(
+        400,
+        ("store_header_missing", "The X-Store header is required."),
+        ("store_header_invalid", "The X-Store header is not a valid store slug."),
+        ("store_not_found", "No active store matches the X-Store header."),
+        ("validation_error", "Validation failed."),
+        ("supplier_name_reserved", 'The supplier name "Por definir" is reserved.'),
+    ),
+}
+
+
 @extend_schema(
     parameters=[STORE_HEADER_PARAMETER],
     responses={
@@ -706,7 +725,7 @@ STAFF_SUPPLIERS_EXAMPLE = OpenApiExample(
         **STAFF_PRODUCT_ERRORS,
     },
 )
-class StaffSupplierListView(StoreScopedMixin, generics.ListAPIView):
+class StaffSupplierListView(StoreScopedMixin, generics.ListCreateAPIView):
     store_permission_classes = [CanManageCatalog]
     pagination_class = None
     serializer_class = StaffSupplierSerializer
@@ -717,6 +736,36 @@ class StaffSupplierListView(StoreScopedMixin, generics.ListAPIView):
             store_id=self.request.store.id,
             is_active=True,
         ).order_by("name")
+
+    @extend_schema(
+        parameters=[STORE_HEADER_PARAMETER],
+        request=StaffSupplierCreateSerializer,
+        responses={
+            201: OpenApiResponse(
+                response=StaffSupplierSerializer,
+                description="The supplier was created.",
+            ),
+            200: OpenApiResponse(
+                response=StaffSupplierSerializer,
+                description=(
+                    "The store already had an active supplier with this name (ignoring "
+                    "case and spacing), or an inactive one was reactivated."
+                ),
+            ),
+            **STAFF_SUPPLIER_WRITE_ERRORS,
+        },
+    )
+    def post(self, request, *args, **kwargs):
+        serializer = StaffSupplierCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            supplier, created = create_supplier(request.store, **serializer.validated_data)
+        except DjangoValidationError as error:
+            raise _staff_validation_error(error) from error
+        return Response(
+            StaffSupplierSerializer(supplier).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
 
 
 def _staff_detail(product):
