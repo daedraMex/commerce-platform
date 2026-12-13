@@ -30,6 +30,18 @@ ADR_0021_MATRIX = {
     "support": {"orders.place_manual"},
 }
 
+# Added by later data migrations, starting from 0004. Kept apart from the ADR-0021 table so
+# the migration-reversal test can still check the 0003 seed on its own.
+ADDED_PERMISSIONS = {
+    "owner": {"catalog.manage_categories"},
+}
+
+
+def expected_matrix():
+    return {
+        role: codes | ADDED_PERMISSIONS.get(role, set()) for role, codes in ADR_0021_MATRIX.items()
+    }
+
 
 def seeded_matrix():
     return {
@@ -40,13 +52,13 @@ def seeded_matrix():
 
 @pytest.mark.django_db
 def test_the_seeded_matrix_equals_adr_0021_role_by_role():
-    assert seeded_matrix() == ADR_0021_MATRIX
+    assert seeded_matrix() == expected_matrix()
 
 
 @pytest.mark.django_db
 def test_every_seeded_permission_is_described():
     assert set(Permission.objects.values_list("code", flat=True)) == set().union(
-        *ADR_0021_MATRIX.values()
+        *expected_matrix().values()
     )
     assert not Permission.objects.filter(description="").exists()
 

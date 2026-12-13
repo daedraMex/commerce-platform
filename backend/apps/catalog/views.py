@@ -26,12 +26,13 @@ from apps.catalog.models import (
     ProductVariant,
     Supplier,
 )
-from apps.catalog.permissions import CanManageCatalog
+from apps.catalog.permissions import CanManageCatalog, CanManageCategories
 from apps.catalog.serializers import (
     CategorySerializer,
     CollectionSummarySerializer,
     ProductDetailSerializer,
     ProductSerializer,
+    StaffCategoryCreateSerializer,
     StaffCategorySerializer,
     StaffProductCreateSerializer,
     StaffProductDetailSerializer,
@@ -45,6 +46,7 @@ from apps.catalog.serializers import (
 )
 from apps.catalog.staff import (
     add_variant,
+    create_category,
     create_product,
     create_supplier,
     deactivate_variant,
@@ -658,6 +660,39 @@ STAFF_CATEGORY_PAGE_EXAMPLE = OpenApiExample(
     response_only=True,
 )
 
+STAFF_CATEGORY_CREATE_EXAMPLE = OpenApiExample(
+    "Keychain category",
+    value=STAFF_CATEGORY_EXAMPLE,
+    response_only=True,
+)
+
+STAFF_CATEGORY_WRITE_ERRORS = {
+    **problem_response(
+        400,
+        ("store_header_missing", "The X-Store header is required."),
+        ("store_header_invalid", "The X-Store header is not a valid store slug."),
+        ("store_not_found", "No active store matches the X-Store header."),
+        ("validation_error", "Validation failed."),
+        (
+            "category_sku_code_taken",
+            "Another category of this store already uses this SKU code.",
+        ),
+        (
+            "category_name_taken",
+            "A category with this name or slug already exists in this store.",
+        ),
+    ),
+    **problem_response(
+        401,
+        ("not_authenticated", "Authentication credentials were not provided."),
+        ("token_invalid", "Given token not valid for any token type"),
+    ),
+    **problem_response(
+        403,
+        ("permission_denied", CanManageCategories.message),
+    ),
+}
+
 
 @extend_schema(
     parameters=[STORE_HEADER_PARAMETER],
@@ -673,17 +708,48 @@ STAFF_CATEGORY_PAGE_EXAMPLE = OpenApiExample(
         **STAFF_PRODUCT_ERRORS,
     },
 )
-class StaffCategoryListView(StoreScopedMixin, generics.ListAPIView):
+class StaffCategoryListView(StoreScopedMixin, generics.ListCreateAPIView):
     store_permission_classes = [CanManageCatalog]
     pagination_class = None
     serializer_class = StaffCategorySerializer
     queryset = Category.objects.none()
+
+    def check_store_permissions(self, request):
+        # Listing needs catalog.manage; creating a category is owner-only.
+        self.store_permission_classes = (
+            [CanManageCategories] if request.method == "POST" else [CanManageCatalog]
+        )
+        super().check_store_permissions(request)
 
     def get_queryset(self):
         return Category.objects.filter(
             store_id=self.request.store.id,
             is_active=True,
         ).order_by("name")
+
+    @extend_schema(
+        parameters=[STORE_HEADER_PARAMETER],
+        request=StaffCategoryCreateSerializer,
+        responses={
+            201: OpenApiResponse(
+                response=StaffCategorySerializer,
+                description="The category was created.",
+                examples=[STAFF_CATEGORY_CREATE_EXAMPLE],
+            ),
+            **STAFF_CATEGORY_WRITE_ERRORS,
+        },
+    )
+    def post(self, request, *args, **kwargs):
+        serializer = StaffCategoryCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            category = create_category(request.store, **serializer.validated_data)
+        except DjangoValidationError as error:
+            raise _staff_validation_error(error) from error
+        return Response(
+            StaffCategorySerializer(category).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 STAFF_SUPPLIERS_EXAMPLE = OpenApiExample(

@@ -43,7 +43,7 @@ def test_the_seeded_matrix_survives_a_change_attempt_through_the_admin(admin_cli
 
     owner.refresh_from_db()
     assert owner.name == "owner"
-    assert owner.permissions.count() == 5
+    assert owner.permissions.count() == 6
 
 
 def test_django_groups_are_not_in_the_admin(admin_client_by_email):

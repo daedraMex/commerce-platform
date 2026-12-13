@@ -3,6 +3,8 @@ from decimal import Decimal
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.catalog.models import Category
+
 
 def _option_values(variant):
     category = variant.product.category
@@ -289,6 +291,20 @@ class StaffCategorySerializer(serializers.Serializer):
     shape = serializers.CharField()
     options = StaffOptionSerializer(source="option_schema", many=True)
     attributes = StaffAttributeDefinitionSerializer(source="attribute_schema", many=True)
+
+
+class StaffCategoryCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200)
+    sku_code = serializers.RegexField(
+        regex=r"^[A-Z]{3}$",
+        error_messages={
+            "invalid": "The SKU code must be exactly three uppercase letters A-Z.",
+        },
+    )
+    shape = serializers.ChoiceField(choices=Category.Shape.choices)
+    label_format = serializers.ChoiceField(choices=Category.LabelFormat.choices)
+    options = StaffOptionSerializer(many=True, required=False, default=list)
+    attributes = StaffAttributeDefinitionSerializer(many=True, required=False, default=list)
 
 
 class StaffVariantInputSerializer(serializers.Serializer):

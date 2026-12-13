@@ -214,6 +214,14 @@
         ],
         "type": "string"
       },
+      "LabelFormatEnum": {
+        "description": "* `standard_2x1` - Standard 2x1\n* `keychain_tag` - Keychain tag",
+        "enum": [
+          "standard_2x1",
+          "keychain_tag"
+        ],
+        "type": "string"
+      },
       "LivenessResponse": {
         "properties": {
           "status": {
@@ -963,6 +971,14 @@
         },
         "type": "object"
       },
+      "ShapeEnum": {
+        "description": "* `rectangle` - Rectangle\n* `contour` - Contour",
+        "enum": [
+          "rectangle",
+          "contour"
+        ],
+        "type": "string"
+      },
       "StaffAttributeDefinition": {
         "properties": {
           "choices": {
@@ -1027,6 +1043,43 @@
           "shape",
           "sku_code",
           "slug"
+        ],
+        "type": "object"
+      },
+      "StaffCategoryCreate": {
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/StaffAttributeDefinition"
+            },
+            "type": "array"
+          },
+          "label_format": {
+            "$ref": "#/components/schemas/LabelFormatEnum"
+          },
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/StaffOption"
+            },
+            "type": "array"
+          },
+          "shape": {
+            "$ref": "#/components/schemas/ShapeEnum"
+          },
+          "sku_code": {
+            "pattern": "^[A-Z]{3}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label_format",
+          "name",
+          "shape",
+          "sku_code"
         ],
         "type": "object"
       },
@@ -2988,6 +3041,239 @@
               }
             },
             "description": "You do not have permission to manage the catalog."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          }
+        ],
+        "tags": [
+          "api"
+        ]
+      },
+      "post": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_staff_categories_create",
+        "parameters": [
+          {
+            "description": "Slug of the store the request is scoped to, such as home.",
+            "in": "header",
+            "name": "X-Store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffCategoryCreate"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffCategoryCreate"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffCategoryCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "KeychainCategory": {
+                    "summary": "Keychain category",
+                    "value": {
+                      "attributes": [
+                        {
+                          "choices": [],
+                          "code": "material",
+                          "label": "Material",
+                          "required": true,
+                          "type": "text"
+                        }
+                      ],
+                      "name": "Llavero Demon Slayer",
+                      "options": [
+                        {
+                          "code": "presentation",
+                          "label": "Presentation",
+                          "values": [
+                            {
+                              "code": "PZA",
+                              "label": "Piece",
+                              "pieces": 1
+                            },
+                            {
+                              "code": "MDC",
+                              "label": "Half dozen",
+                              "pieces": 6
+                            }
+                          ]
+                        },
+                        {
+                          "code": "character",
+                          "label": "Character",
+                          "values": [
+                            {
+                              "code": "TANJIRO",
+                              "label": "Tanjiro"
+                            },
+                            {
+                              "code": "MIX",
+                              "label": "Assorted"
+                            }
+                          ]
+                        }
+                      ],
+                      "shape": "contour",
+                      "sku_code": "LDS",
+                      "slug": "llavero-demon-slayer"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/StaffCategory"
+                }
+              }
+            },
+            "description": "The category was created."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "CategoryNameTaken": {
+                    "summary": "category_name_taken",
+                    "value": {
+                      "code": "category_name_taken",
+                      "detail": "A category with this name or slug already exists in this store.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "CategorySkuCodeTaken": {
+                    "summary": "category_sku_code_taken",
+                    "value": {
+                      "code": "category_sku_code_taken",
+                      "detail": "Another category of this store already uses this SKU code.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "ValidationError": {
+                    "summary": "validation_error",
+                    "value": {
+                      "code": "validation_error",
+                      "detail": "Validation failed.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header. Validation failed. Another category of this store already uses this SKU code. A category with this name or slug already exists in this store."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotAuthenticated": {
+                    "summary": "not_authenticated",
+                    "value": {
+                      "code": "not_authenticated",
+                      "detail": "Authentication credentials were not provided.",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  },
+                  "TokenInvalid": {
+                    "summary": "token_invalid",
+                    "value": {
+                      "code": "token_invalid",
+                      "detail": "Given token not valid for any token type",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication credentials were not provided. Given token not valid for any token type"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "PermissionDenied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "code": "permission_denied",
+                      "detail": "You do not have permission to manage categories.",
+                      "status": 403,
+                      "title": "Forbidden",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "You do not have permission to manage categories."
           }
         },
         "security": [
