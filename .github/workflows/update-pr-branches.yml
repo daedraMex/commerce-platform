@@ -1,0 +1,77 @@
+name: Update PR branches
+
+# The "main checks" ruleset is strict: a PR merges only when its branch is up to
+# date with main. Without this workflow a ready PR sits "behind" until the owner
+# clicks "Update branch" (PR #356 waited days that way). After every push to main,
+# and once each morning, this does that click for every open PR that is behind.
+#
+# - It uses GitHub's own update-branch endpoint, so the new head is a GitHub-signed
+#   merge of main. The Evidence check already accepts those merges.
+# - It skips a PR whose latest owner review is "Request changes": the factory only
+#   picks up a review when no commit came after it.
+# - It never checks out or runs PR code.
+# - It uses a GitHub App token because commits made with GITHUB_TOKEN start no
+#   workflows, and the required checks must run again on the updated branch.
+
+"on":
+  push:
+    branches: [main]
+  schedule:
+    # Every day at 12:41 UTC, 06:41 in Mexico City.
+    - cron: "41 12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-pr-branches
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update behind PRs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get an app token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ vars.PR_UPDATER_CLIENT_ID }}
+          private-key: ${{ secrets.PR_UPDATER_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Update every open PR that is behind main
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          prs=$(gh api "repos/$REPO/pulls?state=open&base=main&per_page=100" \
+            --jq '.[] | select(.draft | not) | select(.head.repo.full_name == "'"$REPO"'") | "\(.number) \(.head.sha)"')
+          if [ -z "$prs" ]; then
+            echo "No open PRs."
+            exit 0
+          fi
+          while read -r number head; do
+            behind=$(gh api "repos/$REPO/compare/$head...main" --jq .ahead_by)
+            if [ "$behind" = "0" ]; then
+              echo "#$number is up to date."
+              continue
+            fi
+            review=$(gh api "repos/$REPO/pulls/$number/reviews?per_page=100" \
+              --jq '[.[] | select(.user.login == "'"$OWNER"'") | select(.state != "COMMENTED")] | last | .state // ""')
+            if [ "$review" = "CHANGES_REQUESTED" ]; then
+              echo "#$number is $behind behind, but waits for the factory to address your review. Skipped."
+              continue
+            fi
+            if gh api -X PUT "repos/$REPO/pulls/$number/update-branch" \
+                -f expected_head_sha="$head" --silent; then
+              echo "::notice::#$number was $behind behind main and is now updated."
+            else
+              echo "::warning::#$number could not be updated (likely a merge conflict). It needs a hand."
+            fi
+          done <<< "$prs"
