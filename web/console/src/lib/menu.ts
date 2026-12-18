@@ -1,6 +1,7 @@
 export type MenuLabelKey =
   | "home"
   | "products"
+  | "categories"
   | "photos"
   | "inventory"
   | "orders"
@@ -16,6 +17,7 @@ export type MenuItem = {
 export const MENU_ITEMS: readonly MenuItem[] = [
   { segment: "", labelKey: "home", permission: null },
   { segment: "products", labelKey: "products", permission: "catalog.manage" },
+  { segment: "categories", labelKey: "categories", permission: "catalog.manage" },
   { segment: "photos", labelKey: "photos", permission: "catalog.manage" },
   { segment: "inventory", labelKey: "inventory", permission: "inventory.adjust" },
   { segment: "orders", labelKey: "orders", permission: "orders.place_manual" },
