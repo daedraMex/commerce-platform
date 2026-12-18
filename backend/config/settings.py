@@ -109,6 +109,7 @@ INSTALLED_APPS = [
     "apps.catalog",
     "apps.health",
     "apps.photos",
+    "apps.printing",
     "apps.shared",
     "apps.stores",
 ]
@@ -160,6 +161,10 @@ CELERY_BEAT_SCHEDULE = {
     "sweep-stale-photo-processing": {
         "task": "apps.photos.tasks.sweep_stale_photo_processing",
         "schedule": timedelta(minutes=5),
+    },
+    "prune-print-job-payloads": {
+        "task": "apps.printing.tasks.prune_print_job_payloads",
+        "schedule": timedelta(days=1),
     },
     # Platform task: 03:00 America/Mexico_City, independent of CELERY_TIMEZONE/USE_TZ.
     "daily-database-backup": {

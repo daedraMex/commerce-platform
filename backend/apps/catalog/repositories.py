@@ -57,6 +57,7 @@ def _variant_record(row):
         label_code=row.label_code,
         category_label_format=category.label_format,
         option_schema=tuple(category.option_schema or ()),
+        product_name=row.product.name,
     )
 
 

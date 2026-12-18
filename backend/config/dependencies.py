@@ -15,6 +15,7 @@ from apps.photos.application.ports import (
     PrivateMediaReader,
     UnitOfWork,
 )
+from apps.printing.application.ports import AgentTokenRepository, LabelRenderer, PrintJobRepository
 from apps.shared.domain.ports import Authorizer, FeatureFlags, StoreResolver
 
 _overrides: dict[Callable, Callable] = {}
@@ -123,3 +124,30 @@ def get_catalog_service() -> CatalogService:
         files=DjangoMediaFiles(),
         transaction=transaction.atomic,
     )
+
+
+def get_print_job_repository() -> PrintJobRepository:
+    if get_print_job_repository in _overrides:
+        return _overrides[get_print_job_repository]()
+
+    from apps.printing.infrastructure.repository import DjangoPrintJobRepository
+
+    return DjangoPrintJobRepository()
+
+
+def get_agent_token_repository() -> AgentTokenRepository:
+    if get_agent_token_repository in _overrides:
+        return _overrides[get_agent_token_repository]()
+
+    from apps.printing.infrastructure.repository import DjangoAgentTokenRepository
+
+    return DjangoAgentTokenRepository()
+
+
+def get_label_renderer() -> LabelRenderer:
+    if get_label_renderer in _overrides:
+        return _overrides[get_label_renderer]()
+
+    from apps.printing.infrastructure.renderer import TsplLabelRenderer
+
+    return TsplLabelRenderer()

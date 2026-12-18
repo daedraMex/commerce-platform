@@ -120,6 +120,7 @@ class VariantRecord:
     label_code: str | None = None
     category_label_format: str = ""
     option_schema: tuple[dict, ...] = ()
+    product_name: str = ""
 
 
 @dataclass(frozen=True, slots=True)
