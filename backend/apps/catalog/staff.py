@@ -26,6 +26,18 @@ class SupplierNameReserved(DomainError):
     code = "supplier_name_reserved"
 
 
+class CategorySkuCodeTaken(DomainError):
+    """A category's SKU prefix is unique per store, even among inactive categories."""
+
+    code = "category_sku_code_taken"
+
+
+class CategoryNameTaken(DomainError):
+    """A category's name or slug is unique per store."""
+
+    code = "category_name_taken"
+
+
 def _full_save(instance):
     instance.full_clean()
     instance.save()
@@ -47,6 +59,58 @@ def _active_category(store, category_slug):
     if category is None:
         raise ValidationError({"category": "No active category matches that slug in this store."})
     return category
+
+
+def _category_with_same_name(store, name, slug):
+    normalized = " ".join((name or "").split()).casefold()
+    for category in Category.objects.filter(store_id=store.id).only("name", "slug"):
+        if category.slug == slug:
+            return category
+        if " ".join((category.name or "").split()).casefold() == normalized:
+            return category
+    return None
+
+
+def _require_unique_category_name(store, name, slug):
+    if _category_with_same_name(store, name, slug) is not None:
+        raise CategoryNameTaken("A category with this name or slug already exists in this store.")
+
+
+def _require_unique_category_sku_code(store, sku_code):
+    if Category.objects.filter(store_id=store.id, sku_code__iexact=sku_code).exists():
+        raise CategorySkuCodeTaken("Another category of this store already uses this SKU code.")
+
+
+def create_category(store, *, name, sku_code, shape, label_format, options=None, attributes=None):
+    """Create a category of this store after its name and SKU prefix are unique.
+
+    The SKU prefix is checked ignoring case and including inactive categories: a
+    deactivated category may still have labels printed with that prefix, so it is never
+    reused. Category.clean() then validates the option and attribute schemas and the SKU
+    overlap with the store's other categories.
+    """
+    sku_code = (sku_code or "").strip().upper()
+    slug = slugify(name)
+    if not slug:
+        raise ValidationError({"name": "Add a name that can produce a slug."})
+
+    with transaction.atomic():
+        lock_store(store.id)
+        _require_unique_category_name(store, name, slug)
+        _require_unique_category_sku_code(store, sku_code)
+        category = Category(
+            store_id=store.id,
+            name=name,
+            slug=slug,
+            sku_code=sku_code,
+            shape=shape,
+            label_format=label_format,
+            option_schema=options or [],
+            attribute_schema=attributes or [],
+            is_active=True,
+        )
+        _full_save(category)
+        return category
 
 
 def _placeholder_supplier(store):

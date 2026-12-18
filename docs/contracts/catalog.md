@@ -322,7 +322,22 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
 
 - `GET /api/v1/staff/categories/` returns the store's active categories with the option
   values (including `pieces` for a `presentation`) and the attribute schema the entry
-  screen needs. It is the staff-facing counterpart of the public category list.
+  screen needs. It is the staff-facing counterpart of the public category list. Listing
+  needs `catalog.manage`.
+- `POST /api/v1/staff/categories/` takes `{name, sku_code, shape, label_format, options,
+  attributes}` and returns the created `StaffCategory`. Creating a category needs the
+  owner-only `catalog.manage_categories` permission through the Authorizer.
+  - `sku_code` is exactly three uppercase A–Z letters. It is unique within the store
+    ignoring case, and the check counts inactive categories too: a deactivated category may
+    have labels printed with that prefix, so the prefix is never reused. A duplicate returns
+    `400` with the stable code `category_sku_code_taken`; the same code in another store is
+    allowed.
+  - A duplicate name or slug within the store returns `400` with the stable code
+    `category_name_taken`.
+  - The model's `clean()` validates the option schema (presentation `pieces`, `PZA` is one
+    piece, size dimensions, `MIX` in at most one non-presentation option), the attribute
+    schema, and the SKU overlap with the store's other categories. A rejected schema returns
+    `400` with `validation_error`.
 - `GET /api/v1/staff/suppliers/` returns the store's active suppliers as `id` and `name`
   in name order, for the entry screen's supplier selector. It never returns another
   store's suppliers.
