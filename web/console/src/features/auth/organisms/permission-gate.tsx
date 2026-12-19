@@ -12,12 +12,16 @@ type PermissionGateProps = {
   store: string;
   permission: string;
   children: React.ReactNode;
+  fallback?: React.ReactNode;
+  pending?: React.ReactNode;
 };
 
 export function PermissionGate({
   store,
   permission,
   children,
+  fallback,
+  pending,
 }: PermissionGateProps) {
   const t = useTranslations("Session");
   const globalQueryClient = useGlobalQueryClient();
@@ -36,6 +40,9 @@ export function PermissionGate({
   );
 
   if (isPending) {
+    if (pending !== undefined) {
+      return <>{pending}</>;
+    }
     return (
       <main className="mx-auto flex min-h-[60dvh] max-w-md items-center justify-center p-6 text-sm">
         {t("loading")}
@@ -48,6 +55,9 @@ export function PermissionGate({
   }
 
   if (!membership?.permissions.includes(permission)) {
+    if (fallback !== undefined) {
+      return <>{fallback}</>;
+    }
     return (
       <main
         data-store={store}

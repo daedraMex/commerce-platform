@@ -8,6 +8,7 @@ import type {
   PhotoSubmission,
   ProductImage,
   StaffCategory,
+  StaffCategoryCreate,
   StaffProduct,
   StaffProductCreate,
   StaffProductDetail,
@@ -23,17 +24,26 @@ export const VALID_PASSWORD = "correct-horse";
 export const REFRESH_EMAIL = "refresh@example.com";
 export const NO_MEMBERSHIP_EMAIL = "nomembership@example.com";
 export const LIMITED_EMAIL = "limited@example.com";
+export const CATALOG_EMAIL = "catalog@example.com";
 
 const MEMBERSHIPS: Me["memberships"] = [
   {
     store: { slug: "anime", name: "Anime", accent_color: "#4f46e5" },
     role: "store_admin",
-    permissions: ["catalog.manage", "inventory.adjust"],
+    permissions: [
+      "catalog.manage",
+      "catalog.manage_categories",
+      "inventory.adjust",
+    ],
   },
   {
     store: { slug: "home", name: "Home", accent_color: "#0ea5e9" },
     role: "store_admin",
-    permissions: ["catalog.manage", "inventory.adjust"],
+    permissions: [
+      "catalog.manage",
+      "catalog.manage_categories",
+      "inventory.adjust",
+    ],
   },
 ];
 
@@ -297,6 +307,7 @@ type StaffProductState = {
   designs: Map<number, number>;
   suppliers: Map<number, StaffSupplier>;
   created: Record<string, MockPhotoProduct[]>;
+  createdCategories: Record<string, StaffCategory[]>;
   nextProductId: number;
   nextVariantId: number;
   nextDesignNumber: number;
@@ -309,6 +320,7 @@ function initialStaffState(): StaffProductState {
     designs: new Map(),
     suppliers: new Map(),
     created: { anime: [], home: [] },
+    createdCategories: { anime: [], home: [] },
     nextProductId: 100,
     nextVariantId: 9000,
     nextDesignNumber: 10,
@@ -322,7 +334,10 @@ function resetStaffMockState(): void {
 }
 
 function staffCategoriesFor(store: string): StaffCategory[] {
-  return STAFF_CATEGORIES_BY_STORE[store] ?? [];
+  return [
+    ...(STAFF_CATEGORIES_BY_STORE[store] ?? []),
+    ...(staffState.createdCategories[store] ?? []),
+  ];
 }
 
 function staffProductsFor(store: string): MockPhotoProduct[] {
@@ -689,6 +704,13 @@ function advanceSubmission(
 }
 
 function membershipsFor(email: string): Me["memberships"] {
+  if (email === CATALOG_EMAIL) {
+    return MEMBERSHIPS.map((membership) => ({
+      ...membership,
+      role: "catalog_manager",
+      permissions: ["catalog.manage"],
+    }));
+  }
   if (email !== LIMITED_EMAIL) {
     return MEMBERSHIPS;
   }
@@ -1341,7 +1363,8 @@ export const handlers = [
       email === VALID_EMAIL ||
       email === REFRESH_EMAIL ||
       email === NO_MEMBERSHIP_EMAIL ||
-      email === LIMITED_EMAIL;
+      email === LIMITED_EMAIL ||
+      email === CATALOG_EMAIL;
 
     if (!knownEmail || body.password !== VALID_PASSWORD) {
       return problem(401, "invalid_credentials", "Invalid email or password.");
@@ -1435,6 +1458,84 @@ export const handlers = [
     }
 
     return HttpResponse.json(staffCategoriesFor(store));
+  }),
+
+  http.post("*/api/v1/staff/categories/", async ({ request }) => {
+    if (!authorized(request)) {
+      return problem(
+        401,
+        "not_authenticated",
+        "Authentication credentials were not provided.",
+      );
+    }
+
+    const store = request.headers.get("X-Store");
+    if (!store) {
+      return problem(
+        400,
+        "store_header_missing",
+        "The X-Store header is required.",
+      );
+    }
+    if (!STAFF_CATEGORIES_BY_STORE[store]) {
+      return problem(400, "store_not_found", "No store matches this slug.");
+    }
+
+    const membership = state.memberships.find(
+      (item) => item.store.slug === store,
+    );
+    if (!membership?.permissions.includes("catalog.manage_categories")) {
+      return problem(
+        403,
+        "permission_denied",
+        "You do not have permission to manage categories.",
+      );
+    }
+
+    let body: StaffCategoryCreate;
+    try {
+      body = (await request.json()) as StaffCategoryCreate;
+    } catch {
+      return problem(400, "validation_error", "The body must be JSON.");
+    }
+
+    const name = (body.name ?? "").trim();
+    const skuCode = (body.sku_code ?? "").trim().toUpperCase();
+    if (!name || !/^[A-Z]{3}$/.test(skuCode)) {
+      return problem(400, "validation_error", "Validation failed.");
+    }
+
+    const categories = staffCategoriesFor(store);
+    if (categories.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
+      return problem(
+        400,
+        "category_name_taken",
+        "A category with this name or slug already exists in this store.",
+      );
+    }
+    if (
+      categories.some(
+        (item) => item.sku_code.toUpperCase() === skuCode.toUpperCase(),
+      )
+    ) {
+      return problem(
+        400,
+        "category_sku_code_taken",
+        "Another category of this store already uses this SKU code.",
+      );
+    }
+
+    const slug = normalize(name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const category: StaffCategory = {
+      name,
+      slug: slug || `category-${categories.length + 1}`,
+      sku_code: skuCode,
+      shape: body.shape,
+      options: body.options ?? [],
+      attributes: body.attributes ?? [],
+    };
+    staffState.createdCategories[store].push(category);
+    return HttpResponse.json(category, { status: 201 });
   }),
 
   http.get("*/api/v1/staff/suppliers/", ({ request }) => {

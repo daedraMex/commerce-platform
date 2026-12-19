@@ -14,6 +14,7 @@ describe("permission-driven menu", () => {
     expect(segments(["catalog.manage", "inventory.adjust"])).toEqual([
       "",
       "products",
+      "categories",
       "photos",
       "inventory",
     ]);
@@ -21,7 +22,22 @@ describe("permission-driven menu", () => {
 
   it("puts products behind catalog.manage and keeps inventory behind its own permission", () => {
     expect(segments(["inventory.adjust"])).toEqual(["", "inventory"]);
-    expect(segments(["catalog.manage"])).toEqual(["", "products", "photos"]);
+    expect(segments(["catalog.manage"])).toEqual([
+      "",
+      "products",
+      "categories",
+      "photos",
+    ]);
+  });
+
+  it("places categories immediately after products behind catalog.manage", () => {
+    expect(segments(["catalog.manage"])).toEqual([
+      "",
+      "products",
+      "categories",
+      "photos",
+    ]);
+    expect(segments(["catalog.manage_categories"])).toEqual([""]);
   });
 
   it("ignores unknown permission codes", () => {
