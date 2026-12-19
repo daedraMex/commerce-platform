@@ -33,13 +33,14 @@ Celery with Redis, PostgreSQL 16. Every API route is under `/api/v1/` (`config/a
 | `stores` | plain Django | stores as data (ADR-0002), the `X-Store` resolver (`apps/stores/resolver.py`, ADR-0016), per-store feature flags (`apps/stores/feature_flags.py`, ADR-0013), `services.lock_store` |
 | `catalog` | plain Django | suppliers, designs, categories with attribute schemas (ADR-0024), products and variants, media and product images, staff catalog endpoints |
 | `photos` | clean architecture | photo submissions and their pipeline: upload, processing, apply, redo, retry, discard, carousel order (ADR-0028, ADR-0030) |
+| `printing` | clean architecture | print jobs, per-store agent tokens, printer role status, the whole-label renderer and the agent API (ADR-0040) |
 | `health` | plain Django | liveness and readiness (ADR-0017) |
 | `shared` | shared kernel | domain errors, `StoreReference`, the ports `StoreResolver`, `Authorizer`, `FeatureFlags`; the `X-Store` middleware |
 
-Inventory, orders, payments, printing and agents are planned modules with business rules
-(ROADMAP.md, phases 5, 6, 9 and later; printing is Phase 4c, ADR-0040); they will follow
-clean architecture. The printing module's print agent runs on the shop computer, outside
-the VPS, and connects out to the backend.
+Inventory, orders, payments and agents are planned modules with business rules
+(ROADMAP.md, phases 5, 6, 9 and later); they will follow clean architecture. The
+printing module's print agent runs on the shop computer, outside the VPS, and connects
+out to the backend.
 
 ### Layers in a module with business rules
 
@@ -91,6 +92,8 @@ retries are the contract `photos.process-photo-task`. `backend/tests/broker/` ru
 a real Redis broker. Celery beat runs `sweep_stale_photo_processing` every five minutes to
 fail `processing` or `uploaded` submissions whose message was lost, per store
 (`photos.sweep-processing-task`); `docker-compose.yml` runs a separate `beat` service.
+The printing retention task blanks old rendered payloads daily while keeping each job's
+status row (`printing.retention`).
 
 ### Media
 
