@@ -57,8 +57,10 @@ BETTER_STACK_BACKUP_HEARTBEAT_URL = env("BETTER_STACK_BACKUP_HEARTBEAT_URL", def
 
 # VPS health command (apps.shared.management.commands.check_system_resources).
 # It alerts Telegram only above these percentages and stays quiet at or below them.
+# While a resource stays above, it reminds once per interval (hours).
 ALERT_DISK_THRESHOLD_PERCENT = env.float("ALERT_DISK_THRESHOLD_PERCENT", default=80.0)
 ALERT_MEMORY_THRESHOLD_PERCENT = env.float("ALERT_MEMORY_THRESHOLD_PERCENT", default=90.0)
+ALERT_REMINDER_INTERVAL_HOURS = env.float("ALERT_REMINDER_INTERVAL_HOURS", default=6.0)
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
 TELEGRAM_CHAT_ID = env("TELEGRAM_CHAT_ID", default="")
 

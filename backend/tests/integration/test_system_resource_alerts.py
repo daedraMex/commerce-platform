@@ -1,12 +1,18 @@
 import json
+from datetime import UTC, datetime, timedelta
 from io import StringIO
+from types import SimpleNamespace
 
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
 
+from apps.health.models import ResourceAlertState
 from apps.shared.management.commands import check_system_resources as alerts
+from apps.shared.notifications import NotificationError
+
+pytestmark = pytest.mark.django_db
 
 ALERT_SETTINGS = {
     "TELEGRAM_BOT_TOKEN": "token-123",
@@ -128,6 +134,7 @@ def test_a_crossed_threshold_without_telegram_configuration_fails_loudly(usage, 
         run_command()
 
     assert telegram == []
+    assert not ResourceAlertState.objects.exists()
 
 
 @override_settings(
@@ -182,3 +189,169 @@ def test_the_telegram_post_uses_the_configured_bot_and_chat():
     assert opener.request.full_url == "https://api.telegram.org/botbot-token/sendMessage"
     assert opener.timeout == 10
     assert json.loads(opener.request.data) == {"chat_id": "chat-id", "text": "hello"}
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = {"value": datetime(2026, 1, 1, 12, 0, tzinfo=UTC)}
+    monkeypatch.setattr(alerts, "current_time", lambda: now["value"])
+
+    def advance(**kwargs):
+        now["value"] += timedelta(**kwargs)
+
+    state = SimpleNamespace(advance=advance)
+    state.now = lambda: now["value"]
+    return state
+
+
+@override_settings(**ALERT_SETTINGS)
+def test_crossing_the_threshold_posts_one_alert(usage, telegram, clock):
+    usage(disk=85.0, memory=50.0)
+
+    run_command()
+
+    assert len(telegram) == 1
+    assert telegram[0]["text"] == ("VPS resource alert\n- disk: 85.0% used (threshold 80%)")
+    state = ResourceAlertState.objects.get(resource="disk")
+    assert state.above_since == clock.now()
+    assert state.last_notified_at == clock.now()
+
+
+@override_settings(**ALERT_SETTINGS)
+def test_staying_above_the_threshold_posts_nothing_more(usage, telegram, clock):
+    usage(disk=85.0, memory=50.0)
+
+    run_command()
+    clock.advance(hours=5)
+    run_command()
+
+    assert len(telegram) == 1
+
+
+@override_settings(**ALERT_SETTINGS)
+def test_staying_above_six_hours_posts_a_reminder_with_duration_and_value(usage, telegram, clock):
+    usage(disk=85.0, memory=50.0)
+    run_command()
+
+    clock.advance(hours=6)
+    run_command()
+
+    assert len(telegram) == 2
+    message = telegram[1]["text"]
+    assert "VPS resource reminder" in message
+    assert "- disk: 85.0% used (threshold 80%)" in message
+    assert "above threshold for 6h 0m" in message
+    assert ResourceAlertState.objects.get(resource="disk").last_notified_at == clock.now()
+
+
+@override_settings(**ALERT_SETTINGS)
+def test_reminders_do_not_repeat_before_the_interval_passes(usage, telegram, clock):
+    usage(disk=85.0, memory=50.0)
+    run_command()
+    clock.advance(hours=6)
+    run_command()
+
+    clock.advance(hours=5, minutes=59)
+    run_command()
+
+    assert len(telegram) == 2
+
+
+@override_settings(**{**ALERT_SETTINGS, "ALERT_REMINDER_INTERVAL_HOURS": 1.0})
+def test_the_reminder_interval_is_configurable(usage, telegram, clock):
+    usage(disk=85.0, memory=50.0)
+    run_command()
+
+    clock.advance(hours=1)
+    run_command()
+
+    assert len(telegram) == 2
+    assert "VPS resource reminder" in telegram[1]["text"]
+
+
+@override_settings(**ALERT_SETTINGS)
+def test_recovering_posts_one_message_with_duration_and_clears_state(usage, telegram, clock):
+    usage(disk=85.0, memory=50.0)
+    run_command()
+    clock.advance(hours=2, minutes=30)
+
+    usage(disk=50.0, memory=50.0)
+    run_command()
+    run_command()
+
+    assert len(telegram) == 2
+    message = telegram[1]["text"]
+    assert "VPS resource recovery" in message
+    assert "- disk: 50.0% used (threshold 80%)" in message
+    assert "recovered after 2h 30m" in message
+    assert not ResourceAlertState.objects.filter(resource="disk").exists()
+
+
+@override_settings(**ALERT_SETTINGS)
+def test_crossing_again_posts_a_new_alert(usage, telegram, clock):
+    usage(disk=85.0, memory=50.0)
+    run_command()
+    usage(disk=50.0, memory=50.0)
+    run_command()
+    clock.advance(hours=1)
+
+    usage(disk=82.0, memory=50.0)
+    run_command()
+
+    assert len(telegram) == 3
+    assert "VPS resource alert" in telegram[2]["text"]
+    assert "- disk: 82.0% used (threshold 80%)" in telegram[2]["text"]
+    assert ResourceAlertState.objects.get(resource="disk").above_since == clock.now()
+
+
+@override_settings(**ALERT_SETTINGS)
+def test_a_failed_post_is_not_recorded_and_is_retried_next_run(usage, monkeypatch, clock):
+    usage(disk=85.0, memory=50.0)
+    sent = []
+    failing = {"value": True}
+
+    def fake_post(text, *, token, chat_id):
+        if failing["value"]:
+            raise NotificationError("telegram down")
+        sent.append(text)
+
+    monkeypatch.setattr(alerts, "post_to_telegram", fake_post)
+
+    with pytest.raises(CommandError, match="telegram down"):
+        run_command()
+    assert sent == []
+    assert not ResourceAlertState.objects.exists()
+
+    failing["value"] = False
+    run_command()
+
+    assert len(sent) == 1
+    assert "VPS resource alert" in sent[0]
+    assert ResourceAlertState.objects.filter(resource="disk").exists()
+
+
+@override_settings(**ALERT_SETTINGS)
+def test_disk_and_memory_are_tracked_separately(usage, telegram, clock):
+    usage(disk=85.0, memory=95.0)
+    run_command()
+    assert len(telegram) == 1
+
+    usage(disk=85.0, memory=50.0)
+    clock.advance(hours=1)
+    run_command()
+
+    assert len(telegram) == 2
+    assert "VPS resource recovery" in telegram[1]["text"]
+    assert "memory" in telegram[1]["text"]
+    assert "disk" not in telegram[1]["text"]
+    assert ResourceAlertState.objects.filter(resource="disk").exists()
+    assert not ResourceAlertState.objects.filter(resource="memory").exists()
+
+    clock.advance(hours=5)
+    usage(disk=85.0, memory=50.0)
+    run_command()
+
+    assert len(telegram) == 3
+    assert "VPS resource reminder" in telegram[2]["text"]
+    assert "disk" in telegram[2]["text"]
+    assert "memory" not in telegram[2]["text"]

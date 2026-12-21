@@ -433,11 +433,29 @@ command stays silent at or below a threshold, so a reading exactly on the
 boundary does not alert; both resources above their thresholds still produce a
 single message.
 
-The command runs inside the `api` container, reads the host filesystem and the
-host's `/proc/meminfo`, and sends straight to the Telegram bot and chat named by
-`TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. It needs no monitoring agent and no
-extra container. Leaving either Telegram variable empty makes a crossed
-threshold fail loudly in the cron log instead of silently dropping the alert.
+Disk and memory are tracked separately in the `shared_resourcealertstate` table,
+so the state survives container restarts and deploys. The message lifecycle for
+each resource is:
+
+- **Alert**: crossing the threshold posts one alert with the current reading and
+  threshold.
+- **Reminder**: while the resource stays above, later runs post nothing until
+  `ALERT_REMINDER_INTERVAL_HOURS` (default 6) have passed since the last message
+  for that resource. The reminder includes the current value and how long the
+  resource has been above its threshold.
+- **Recovery**: going back to or below the threshold posts one recovery message
+  with how long it lasted, then clears that resource's state. Crossing again
+  later posts a new alert.
+- A failed Telegram post does not record the message as sent, so the next cron
+  run retries it.
+
+`ALERT_REMINDER_INTERVAL_HOURS` is a Dokploy environment variable next to the
+thresholds. The command runs inside the `api` container, reads the host
+filesystem and the host's `/proc/meminfo`, and sends straight to the Telegram bot
+and chat named by `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. It needs no
+monitoring agent and no extra container. Leaving either Telegram variable empty
+makes a due alert, reminder or recovery fail loudly in the cron log instead of
+silently dropping the message.
 
 The disk reading is the filesystem behind the container's `/`, which is the one
 holding Docker's data root (`/var/lib/docker`). That is the VPS disk only because

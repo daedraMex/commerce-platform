@@ -2,18 +2,33 @@
 
 The VPS runs this command from cron (docs/deployment.md). It reads the host
 filesystem through the container's root and the host's /proc/meminfo, so no
-monitoring agent or extra container is needed.
+monitoring agent or extra container is needed. State lives in the database so
+alerts survive restarts and deploys.
 """
 
 import shutil
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
 
+from apps.shared.domain.resource_alerts import (
+    ALERT,
+    RECOVERY,
+    REMINDER,
+    evaluate,
+    format_duration,
+)
 from apps.shared.notifications import NotificationError, post_to_telegram
 
 MEMINFO_PATH = Path("/proc/meminfo")
+RESOURCES = ("disk", "memory")
+
+
+def current_time():
+    return timezone.now()
 
 
 def disk_usage_percent(path="/"):
@@ -49,7 +64,7 @@ def _kib(value):
 
 
 class Command(BaseCommand):
-    help = "Post one Telegram alert when disk or memory is above its threshold."
+    help = "Post Telegram alerts, reminders and recoveries for disk and memory thresholds."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -64,21 +79,43 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, disk_threshold=None, memory_threshold=None, **options):
-        disk_threshold = _threshold(disk_threshold, settings.ALERT_DISK_THRESHOLD_PERCENT)
-        memory_threshold = _threshold(memory_threshold, settings.ALERT_MEMORY_THRESHOLD_PERCENT)
-        disk = disk_usage_percent()
-        memory = memory_usage_percent()
+        thresholds = {
+            "disk": _threshold(disk_threshold, settings.ALERT_DISK_THRESHOLD_PERCENT),
+            "memory": _threshold(memory_threshold, settings.ALERT_MEMORY_THRESHOLD_PERCENT),
+        }
+        readings = {"disk": disk_usage_percent(), "memory": memory_usage_percent()}
+        now = current_time()
+        interval = _reminder_interval(settings.ALERT_REMINDER_INTERVAL_HOURS)
+        from apps.health import resource_alerts as state_store
 
-        problems = []
-        if disk > disk_threshold:
-            problems.append(_line("disk", disk, disk_threshold))
-        if memory > memory_threshold:
-            problems.append(_line("memory", memory, memory_threshold))
+        saved = state_store.load_states(RESOURCES)
 
-        if not problems:
+        entries = []
+        for resource in RESOURCES:
+            state = saved.get(resource)
+            value = readings[resource]
+            threshold = thresholds[resource]
+            transition = evaluate(
+                value,
+                threshold,
+                state,
+                now=now,
+                reminder_interval=interval,
+            )
+            if transition.event is None:
+                continue
+            entries.append(
+                (
+                    resource,
+                    transition,
+                    _line(resource, value, threshold, transition.event, state, now),
+                )
+            )
+
+        if not entries:
             return
 
-        message = "VPS resource alert\n" + "\n".join(problems)
+        message = _message(entries)
         if not settings.TELEGRAM_BOT_TOKEN or not settings.TELEGRAM_CHAT_ID:
             raise CommandError(
                 "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set to send alerts."
@@ -91,6 +128,10 @@ class Command(BaseCommand):
             )
         except NotificationError as error:
             raise CommandError(str(error)) from error
+
+        state_store.save_transitions(
+            [(resource, transition) for resource, transition, _ in entries]
+        )
         self.stdout.write(message)
 
 
@@ -101,5 +142,29 @@ def _threshold(override, configured):
     return value
 
 
-def _line(resource, actual, threshold):
-    return f"- {resource}: {actual:.1f}% used (threshold {threshold:g}%)"
+def _reminder_interval(hours):
+    value = float(hours)
+    if value <= 0:
+        raise CommandError("ALERT_REMINDER_INTERVAL_HOURS must be greater than 0.")
+    return timedelta(hours=value)
+
+
+def _line(resource, actual, threshold, event, state, now):
+    base = f"- {resource}: {actual:.1f}% used (threshold {threshold:g}%)"
+    if event == ALERT:
+        return base
+    lasted = format_duration(now - state.above_since)
+    if event == REMINDER:
+        return f"{base}, above threshold for {lasted}"
+    if event == RECOVERY:
+        return f"{base}, recovered after {lasted}"
+    return base
+
+
+def _message(entries):
+    sections = []
+    for event in (ALERT, REMINDER, RECOVERY):
+        lines = [line for _resource, transition, line in entries if transition.event == event]
+        if lines:
+            sections.append(f"VPS resource {event}\n" + "\n".join(lines))
+    return "\n".join(sections)

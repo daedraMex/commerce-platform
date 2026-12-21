@@ -34,7 +34,7 @@ Celery with Redis, PostgreSQL 16. Every API route is under `/api/v1/` (`config/a
 | `catalog` | plain Django | suppliers, designs, categories with attribute schemas (ADR-0024), products and variants, media and product images, staff catalog endpoints |
 | `photos` | clean architecture | photo submissions and their pipeline: upload, processing, apply, redo, retry, discard, carousel order (ADR-0028, ADR-0030) |
 | `printing` | clean architecture | print jobs, per-store agent tokens, printer role status, the whole-label renderer and the agent API (ADR-0040) |
-| `health` | plain Django | liveness and readiness (ADR-0017) |
+| `health` | plain Django | liveness and readiness (ADR-0017), VPS resource alert state |
 | `shared` | shared kernel | domain errors, `StoreReference`, the ports `StoreResolver`, `Authorizer`, `FeatureFlags`; the `X-Store` middleware |
 
 Inventory, orders, payments and agents are planned modules with business rules
