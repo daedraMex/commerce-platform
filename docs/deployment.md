@@ -380,8 +380,9 @@ points at either environment when these values change.
 
 ## Observability
 
-- **Sentry** (Django, Celery, Quetzal) reports errors; Telegram alerts fire only
-  for new issues and regressions, not every event. PII is off. The backend reads
+- **Sentry** (Django, Celery, Quetzal) reports errors, including failed Telegram
+  deliveries from the VPS resource check; Telegram alerts fire only for new issues
+  and regressions, not every event. PII is off. The backend reads
   `SENTRY_DSN` and `SENTRY_ENVIRONMENT` and tags every event with
   `release=APP_VERSION`. The backend and Quetzal report to separate Sentry
   projects: `docker-compose.prod.yml` maps Dokploy's `BACKEND_SENTRY_DSN` and
@@ -391,21 +392,26 @@ points at either environment when these values change.
   startup, `SENTRY_DSN is not set: error tracking is disabled`, and keep
   serving; development stays quiet and the DSN value is never logged.
 - **Better Stack** monitors the API readiness endpoint and Quetzal, and holds
-  dead-man's-switch heartbeats for the Celery beat sweep and the daily backup.
-  The backend pings `BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL` after each
-  successful stale-photo sweep, and `BETTER_STACK_BACKUP_HEARTBEAT_URL` after
-  every upload of a successful daily backup. Beat schedules the sweep every five
-  minutes, so a stopped beat leaves both heartbeats unpinned and alerts.
+  dead-man's-switch heartbeats for the Celery beat sweep, the daily backup and the
+  VPS resource check. The backend pings
+  `BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL` after each successful stale-photo
+  sweep, `BETTER_STACK_BACKUP_HEARTBEAT_URL` after every upload of a successful
+  daily backup, and `BETTER_STACK_RESOURCES_HEARTBEAT_URL` after each successful
+  resource check. Beat schedules the sweep every five minutes, so a stopped beat
+  leaves the heartbeats unpinned and alerts.
 - **Telegram** (one bot, one chat) receives: new/regression Sentry issue, API or
-  Quetzal down, beat or backup missed, weekly restore-test failure, deploy
-  result, and disk above 80% or memory above 90%.
+  Quetzal down, beat, backup or resource check missed, weekly restore-test
+  failure, deploy result, and disk above 80% or memory above 90%.
 - Disk and memory are checked by `manage.py check_system_resources` from cron on
-  the VPS; it posts straight to Telegram with no monitoring agent.
+  the VPS; it posts straight to Telegram with no monitoring agent. Telegram
+  delivery or configuration failures are reported to Sentry, and a successful run
+  pings the resources heartbeat.
 - **No log shipping in 6a.** Every container writes structured JSON to stdout;
   Docker keeps it with `json-file` rotation (10 MB, 3 files) and Dokploy shows
   it. Shipping can be added later without changing the log format.
-- Free-tier limits of Sentry and Better Stack are checked when the tickets are
-  built; they are not hardcoded here.
+- Free-tier limits of Sentry and Better Stack, including Better Stack's
+  heartbeat limit (three heartbeats), are checked when the tickets are built;
+  they are not hardcoded here.
 
 The backend containers get these values from their explicit environment block in
 `docker-compose.prod.yml`; `api`, `worker`, `beat` and `migrate` all receive the
@@ -417,6 +423,7 @@ same set, because the worker runs the sweep and the backup and beat schedules th
 | `SENTRY_ENVIRONMENT` | Sentry environment (`staging` or `production`) |
 | `BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL` | Pinged after each successful stale-photo sweep; empty skips |
 | `BETTER_STACK_BACKUP_HEARTBEAT_URL` | Pinged after a successful daily backup; empty skips |
+| `BETTER_STACK_RESOURCES_HEARTBEAT_URL` | Pinged after each successful VPS resource check; empty skips |
 | `R2_BACKUP_BUCKET_NAME` | Bucket that receives encrypted dumps |
 | `R2_BACKUP_ACCESS_KEY_ID` | Write-only token for the backup bucket |
 | `R2_BACKUP_SECRET_ACCESS_KEY` | Secret for the backup bucket token |
@@ -438,6 +445,19 @@ host's `/proc/meminfo`, and sends straight to the Telegram bot and chat named by
 `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. It needs no monitoring agent and no
 extra container. Leaving either Telegram variable empty makes a crossed
 threshold fail loudly in the cron log instead of silently dropping the alert.
+A failed Telegram post and missing Telegram settings also report an error event
+to Sentry with the reason (the bot token is never sent), while the command still
+exits non-zero.
+
+After every successful run the command pings
+`BETTER_STACK_RESOURCES_HEARTBEAT_URL` through `ping_heartbeat`; an empty URL
+skips the ping, and a failed run does not ping. The Better Stack heartbeat
+expects a ping every 5 minutes with a short grace period of 2 minutes, matching
+the cron cadence below, so a stopped cron, a failing run or a VPS that is down
+raises a Telegram alert. Without `SENTRY_DSN` or the heartbeat URL (local
+development and tests) the command sends nothing. This is the third Better
+Stack heartbeat, so the free-tier heartbeat limit is checked alongside the
+existing ones whenever the monitor set changes.
 
 The disk reading is the filesystem behind the container's `/`, which is the one
 holding Docker's data root (`/var/lib/docker`). That is the VPS disk only because
@@ -554,6 +574,10 @@ Production starts empty. The operator sheet is the source of truth.
 - [ ] `q.berlekgroup.com/<store>/<SKU>` redirects and unknown links 404.
 - [ ] `api.berlekgroup.com/<store>/<SKU>` does not answer a label link.
 - [ ] Alerts reach Telegram (down, missed heartbeat, backup failure).
+- [ ] `BETTER_STACK_RESOURCES_HEARTBEAT_URL` is set with a 5-minute ping interval
+  and a short grace period; a missed or failed resource check alerts Telegram,
+  and a Telegram delivery failure during a resource alert reaches Sentry. The
+  Better Stack free-tier heartbeat limit covers the three heartbeats.
 - [ ] A restore test restores the newest production dump.
 - [ ] Dokploy dashboard `:3000` confirmed closed from outside.
 - [ ] All of this before 26 December 2026.
