@@ -15,20 +15,28 @@ logger = logging.getLogger(__name__)
 class Command(BaseCommand):
     help = (
         "Create a staff user with an unusable password if absent and grant or keep its "
-        "store membership. It never resets a password or silently escalates a role."
+        "store membership. It never resets a password, silently escalates a role or "
+        "reactivates an inactive membership without --reactivate."
     )
 
     def add_arguments(self, parser):
         parser.add_argument("--email", required=True)
         parser.add_argument("--store", required=True)
         parser.add_argument("--role", required=True)
+        parser.add_argument(
+            "--reactivate",
+            action="store_true",
+            help="Reactivate an inactive store membership.",
+        )
 
     @transaction.atomic
-    def handle(self, *args, email, store, role, **options):
+    def handle(self, *args, email, store, role, reactivate, **options):
         role_object = _find_role(role)
         store_object = _find_store(store)
         user, created = _get_or_create_user(email)
-        membership_message = _ensure_membership(user, store_object, role_object)
+        membership_message = _ensure_membership(
+            user, store_object, role_object, reactivate=reactivate
+        )
         status = "created" if created else "already exists"
         message = f"User {user.email!r} {status}; {membership_message}."
         logger.info(message)
@@ -62,11 +70,16 @@ def _get_or_create_user(email):
     return User.objects.create_user(email=email), True
 
 
-def _ensure_membership(user, store, role):
+def _ensure_membership(user, store, role, *, reactivate):
     membership = StoreMembership.objects.filter(user=user, store=store).first()
     if membership is None:
         StoreMembership.objects.create(user=user, store=store, role=role, is_active=True)
         return f"granted role {role.name!r} in store {store.slug!r}"
+    if not membership.is_active and not reactivate:
+        raise CommandError(
+            f"Membership for {user.email!r} in store {store.slug!r} is inactive. "
+            "Re-run with --reactivate to reactivate it."
+        )
     if membership.role_id == role.pk:
         if not membership.is_active:
             membership.is_active = True

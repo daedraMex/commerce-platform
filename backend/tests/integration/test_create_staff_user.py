@@ -10,13 +10,14 @@ from apps.stores.models import Store
 pytestmark = pytest.mark.django_db
 
 
-def run_create_staff_user(*, email, store, role):
+def run_create_staff_user(*, email, store, role, reactivate=False):
     stdout = StringIO()
     call_command(
         "create_staff_user",
         email=email,
         store=store,
         role=role,
+        reactivate=reactivate,
         stdout=stdout,
     )
     return stdout.getvalue()
@@ -99,17 +100,82 @@ def test_matches_the_email_regardless_of_case(store_factory):
     assert StoreMembership.objects.get(user=user).role.name == "support"
 
 
-def test_reactivates_an_inactive_membership_with_the_same_role(store_factory):
+def test_refuses_an_inactive_membership_without_the_reactivate_flag(store_factory):
+    store_factory()
+    run_create_staff_user(email="staff@example.com", store="home", role="warehouse")
+    membership = StoreMembership.objects.get()
+    StoreMembership.objects.filter(pk=membership.pk).update(is_active=False)
+    user = membership.user
+    password_hash = user.password
+
+    with pytest.raises(CommandError) as error:
+        run_create_staff_user(email="staff@example.com", store="home", role="warehouse")
+
+    message = str(error.value)
+    assert "staff@example.com" in message
+    assert "home" in message
+    assert "--reactivate" in message
+    membership.refresh_from_db()
+    user.refresh_from_db()
+    assert membership.is_active is False
+    assert StoreMembership.objects.count() == 1
+    assert user.password == password_hash
+
+
+def test_reactivates_an_inactive_membership_with_the_same_role_and_the_flag(store_factory):
+    store_factory()
+    run_create_staff_user(email="staff@example.com", store="home", role="warehouse")
+    membership = StoreMembership.objects.get()
+    StoreMembership.objects.filter(pk=membership.pk).update(is_active=False)
+    user = membership.user
+    password_hash = user.password
+
+    output = run_create_staff_user(
+        email="staff@example.com", store="home", role="warehouse", reactivate=True
+    )
+
+    membership.refresh_from_db()
+    user.refresh_from_db()
+    assert membership.is_active is True
+    assert membership.role.name == "warehouse"
+    assert StoreMembership.objects.count() == 1
+    assert "reactivated" in output
+    assert user.password == password_hash
+
+
+def test_refuses_to_escalate_an_inactive_membership_with_the_flag(store_factory):
     store_factory()
     run_create_staff_user(email="staff@example.com", store="home", role="warehouse")
     membership = StoreMembership.objects.get()
     StoreMembership.objects.filter(pk=membership.pk).update(is_active=False)
 
-    run_create_staff_user(email="staff@example.com", store="home", role="warehouse")
+    with pytest.raises(CommandError, match="escalat"):
+        run_create_staff_user(
+            email="staff@example.com", store="home", role="owner", reactivate=True
+        )
 
     membership.refresh_from_db()
+    assert membership.role.name == "warehouse"
+    assert membership.is_active is False
+
+
+def test_reactivate_on_an_active_membership_changes_nothing(store_factory):
+    store_factory()
+    run_create_staff_user(email="staff@example.com", store="home", role="warehouse")
+    membership = StoreMembership.objects.get()
+    user = membership.user
+    password_hash = user.password
+
+    output = run_create_staff_user(
+        email="staff@example.com", store="home", role="warehouse", reactivate=True
+    )
+
+    membership.refresh_from_db()
+    user.refresh_from_db()
     assert membership.is_active is True
-    assert StoreMembership.objects.count() == 1
+    assert membership.role.name == "warehouse"
+    assert "reactivated" not in output
+    assert user.password == password_hash
 
 
 def test_refuses_to_escalate_an_existing_role_silently(store_factory):
