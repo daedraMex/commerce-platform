@@ -50,10 +50,12 @@ APP_VERSION = env("APP_VERSION", default="dev")
 SENTRY_DSN = env("SENTRY_DSN", default="")
 SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", default="")
 
-# Better Stack dead-man's-switch heartbeats: the stale-photo sweep after each run and
-# the daily backup after every upload succeeds. Empty skips the ping.
+# Better Stack dead-man's-switch heartbeats: the stale-photo sweep after each run, the
+# daily backup after every upload succeeds, and the VPS resource check after each
+# successful run. Empty skips the ping.
 BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL = env("BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL", default="")
 BETTER_STACK_BACKUP_HEARTBEAT_URL = env("BETTER_STACK_BACKUP_HEARTBEAT_URL", default="")
+BETTER_STACK_RESOURCES_HEARTBEAT_URL = env("BETTER_STACK_RESOURCES_HEARTBEAT_URL", default="")
 
 # VPS health command (apps.shared.management.commands.check_system_resources).
 # It alerts Telegram only above these percentages and stays quiet at or below them.
