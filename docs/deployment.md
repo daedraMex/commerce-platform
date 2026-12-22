@@ -552,7 +552,10 @@ Production starts empty. The operator sheet is the source of truth.
   store and `is_staff = False`. The owner uses Quetzal, not the Django admin.
 - `create_staff_user --email <e> --store <slug> --role <role>` creates a user
   with an unusable password if absent and grants or keeps the membership. It
-  never resets a password and never escalates a role silently.
+  never resets a password and never escalates a role silently. An inactive
+  membership is left untouched and the command exits nonzero unless
+  `--reactivate` is passed; with it, the membership becomes active again (an
+  escalation is still refused).
 - The operator sets passwords with `manage.py changepassword <email>` on the VPS
   and hands them over out-of-band. Passwords are never printed or stored in
   plaintext.
