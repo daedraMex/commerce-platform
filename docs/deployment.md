@@ -409,9 +409,9 @@ points at either environment when these values change.
 - **No log shipping in 6a.** Every container writes structured JSON to stdout;
   Docker keeps it with `json-file` rotation (10 MB, 3 files) and Dokploy shows
   it. Shipping can be added later without changing the log format.
-- Free-tier limits of Sentry and Better Stack, including Better Stack's
-  heartbeat limit (three heartbeats), are checked when the tickets are built;
-  they are not hardcoded here.
+- Free-tier limits of Sentry and Better Stack are checked when the tickets are
+  built; they are not hardcoded here. Better Stack counts uptime monitors and
+  heartbeats against one shared free-tier quota.
 
 The backend containers get these values from their explicit environment block in
 `docker-compose.prod.yml`; `api`, `worker`, `beat` and `migrate` all receive the
@@ -455,9 +455,9 @@ skips the ping, and a failed run does not ping. The Better Stack heartbeat
 expects a ping every 5 minutes with a short grace period of 2 minutes, matching
 the cron cadence below, so a stopped cron, a failing run or a VPS that is down
 raises a Telegram alert. Without `SENTRY_DSN` or the heartbeat URL (local
-development and tests) the command sends nothing. This is the third Better
-Stack heartbeat, so the free-tier heartbeat limit is checked alongside the
-existing ones whenever the monitor set changes.
+development and tests) the command sends nothing. It is the third Better Stack
+heartbeat; heartbeats share the free-tier quota with the uptime monitors, so the
+quota is checked whenever the monitor set changes.
 
 The disk reading is the filesystem behind the container's `/`, which is the one
 holding Docker's data root (`/var/lib/docker`). That is the VPS disk only because
@@ -580,7 +580,7 @@ Production starts empty. The operator sheet is the source of truth.
 - [ ] `BETTER_STACK_RESOURCES_HEARTBEAT_URL` is set with a 5-minute ping interval
   and a short grace period; a missed or failed resource check alerts Telegram,
   and a Telegram delivery failure during a resource alert reaches Sentry. The
-  Better Stack free-tier heartbeat limit covers the three heartbeats.
+  uptime monitors and heartbeats together fit the Better Stack free-tier quota.
 - [ ] A restore test restores the newest production dump.
 - [ ] Dokploy dashboard `:3000` confirmed closed from outside.
 - [ ] All of this before 26 December 2026.
