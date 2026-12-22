@@ -14,6 +14,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
+from apps.health import resource_alerts as state_store
 from apps.shared.domain.resource_alerts import (
     ALERT,
     RECOVERY,
@@ -86,7 +87,6 @@ class Command(BaseCommand):
         readings = {"disk": disk_usage_percent(), "memory": memory_usage_percent()}
         now = current_time()
         interval = _reminder_interval(settings.ALERT_REMINDER_INTERVAL_HOURS)
-        from apps.health import resource_alerts as state_store
 
         saved = state_store.load_states(RESOURCES)
 

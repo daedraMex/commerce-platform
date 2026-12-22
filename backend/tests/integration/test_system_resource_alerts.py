@@ -8,8 +8,8 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import override_settings
 
+from apps.health.management.commands import check_system_resources as alerts
 from apps.health.models import ResourceAlertState
-from apps.shared.management.commands import check_system_resources as alerts
 from apps.shared.notifications import NotificationError
 
 pytestmark = pytest.mark.django_db

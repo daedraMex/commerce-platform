@@ -2,12 +2,11 @@
 
 from django.db import transaction
 
+from apps.health.models import ResourceAlertState
 from apps.shared.domain.resource_alerts import AlertState
 
 
 def load_states(resources):
-    from apps.health.models import ResourceAlertState
-
     return {
         row.resource: AlertState(
             above_since=row.above_since,
@@ -18,8 +17,6 @@ def load_states(resources):
 
 
 def save_transitions(transitions):
-    from apps.health.models import ResourceAlertState
-
     with transaction.atomic():
         for resource, transition in transitions:
             if transition.state is None:

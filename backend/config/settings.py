@@ -55,7 +55,7 @@ SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", default="")
 BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL = env("BETTER_STACK_STALE_PHOTO_HEARTBEAT_URL", default="")
 BETTER_STACK_BACKUP_HEARTBEAT_URL = env("BETTER_STACK_BACKUP_HEARTBEAT_URL", default="")
 
-# VPS health command (apps.shared.management.commands.check_system_resources).
+# VPS health command (apps.health.management.commands.check_system_resources).
 # It alerts Telegram only above these percentages and stays quiet at or below them.
 # While a resource stays above, it reminds once per interval (hours).
 ALERT_DISK_THRESHOLD_PERCENT = env.float("ALERT_DISK_THRESHOLD_PERCENT", default=80.0)
