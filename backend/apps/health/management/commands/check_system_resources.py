@@ -6,10 +6,12 @@ monitoring agent or extra container is needed. State lives in the database so
 alerts survive restarts and deploys.
 """
 
+import logging
 import shutil
 from datetime import timedelta
 from pathlib import Path
 
+import sentry_sdk
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
@@ -22,7 +24,10 @@ from apps.shared.domain.resource_alerts import (
     evaluate,
     format_duration,
 )
+from apps.shared.heartbeat import ping_heartbeat
 from apps.shared.notifications import NotificationError, post_to_telegram
+
+logger = logging.getLogger(__name__)
 
 MEMINFO_PATH = Path("/proc/meminfo")
 RESOURCES = ("disk", "memory")
@@ -112,27 +117,39 @@ class Command(BaseCommand):
                 )
             )
 
-        if not entries:
-            return
+        if entries:
+            message = _message(entries)
+            if not settings.TELEGRAM_BOT_TOKEN or not settings.TELEGRAM_CHAT_ID:
+                reason = "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set to send alerts."
+                _report_alert_failure(reason)
+                raise CommandError(reason)
+            try:
+                post_to_telegram(
+                    message,
+                    token=settings.TELEGRAM_BOT_TOKEN,
+                    chat_id=settings.TELEGRAM_CHAT_ID,
+                )
+            except NotificationError as error:
+                _report_alert_failure(str(error), token=settings.TELEGRAM_BOT_TOKEN)
+                raise CommandError(str(error)) from error
 
-        message = _message(entries)
-        if not settings.TELEGRAM_BOT_TOKEN or not settings.TELEGRAM_CHAT_ID:
-            raise CommandError(
-                "TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set to send alerts."
+            state_store.save_transitions(
+                [(resource, transition) for resource, transition, _ in entries]
             )
-        try:
-            post_to_telegram(
-                message,
-                token=settings.TELEGRAM_BOT_TOKEN,
-                chat_id=settings.TELEGRAM_CHAT_ID,
-            )
-        except NotificationError as error:
-            raise CommandError(str(error)) from error
+            self.stdout.write(message)
 
-        state_store.save_transitions(
-            [(resource, transition) for resource, transition, _ in entries]
-        )
-        self.stdout.write(message)
+        ping_heartbeat(settings.BETTER_STACK_RESOURCES_HEARTBEAT_URL)
+
+
+def _report_alert_failure(reason, *, token=""):
+    if token:
+        reason = reason.replace(token, "[REDACTED]")
+    if not settings.SENTRY_DSN:
+        return
+    try:
+        sentry_sdk.capture_message(reason, level="error")
+    except Exception:
+        logger.exception("Could not report resource alert failure to Sentry")
 
 
 def _threshold(override, configured):

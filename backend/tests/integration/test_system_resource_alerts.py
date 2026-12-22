@@ -10,6 +10,8 @@ from django.test import override_settings
 
 from apps.health.management.commands import check_system_resources as alerts
 from apps.health.models import ResourceAlertState
+from apps.shared import notifications
+from apps.shared.heartbeat import ping_heartbeat
 from apps.shared.notifications import NotificationError
 
 pytestmark = pytest.mark.django_db
@@ -20,6 +22,8 @@ ALERT_SETTINGS = {
     "ALERT_DISK_THRESHOLD_PERCENT": 80.0,
     "ALERT_MEMORY_THRESHOLD_PERCENT": 90.0,
 }
+SENTRY_DSN = "https://public@example.com/1"
+RESOURCES_HEARTBEAT_URL = "https://uptime.example/api/v1/heartbeat/resources-secret"
 
 
 @pytest.fixture
@@ -171,13 +175,16 @@ class FakeResponse:
 
 
 class FakeOpener:
-    def __init__(self):
+    def __init__(self, error=None):
+        self.error = error
         self.request = None
         self.timeout = None
 
     def __call__(self, request, timeout):
         self.request = request
         self.timeout = timeout
+        if self.error is not None:
+            raise self.error
         return FakeResponse()
 
 
@@ -355,3 +362,153 @@ def test_disk_and_memory_are_tracked_separately(usage, telegram, clock):
     assert "VPS resource reminder" in telegram[2]["text"]
     assert "disk" in telegram[2]["text"]
     assert "memory" not in telegram[2]["text"]
+
+
+class FakeSentry:
+    def __init__(self):
+        self.messages = []
+
+    def capture_message(self, message, *, level):
+        self.messages.append({"message": message, "level": level})
+
+
+@pytest.fixture
+def sentry(monkeypatch):
+    fake = FakeSentry()
+    monkeypatch.setattr(alerts, "sentry_sdk", fake)
+    return fake
+
+
+@pytest.fixture
+def heartbeat(monkeypatch):
+    opener = FakeOpener()
+    monkeypatch.setattr(alerts, "ping_heartbeat", lambda url: ping_heartbeat(url, opener=opener))
+    return opener
+
+
+@pytest.fixture
+def failing_telegram(monkeypatch):
+    def failing_post(text, *, token, chat_id):
+        notifications.post_to_telegram(
+            text,
+            token=token,
+            chat_id=chat_id,
+            opener=FakeOpener(error=OSError(f"telegram rejected {token}")),
+        )
+
+    monkeypatch.setattr(alerts, "post_to_telegram", failing_post)
+
+
+@override_settings(
+    **{
+        **ALERT_SETTINGS,
+        "SENTRY_DSN": SENTRY_DSN,
+        "BETTER_STACK_RESOURCES_HEARTBEAT_URL": RESOURCES_HEARTBEAT_URL,
+    }
+)
+def test_a_failed_telegram_post_is_reported_to_sentry_without_the_token(
+    usage, sentry, heartbeat, failing_telegram
+):
+    usage(disk=81.0, memory=50.0)
+
+    with pytest.raises(CommandError, match="Telegram notification failed"):
+        run_command()
+
+    assert len(sentry.messages) == 1
+    captured = sentry.messages[0]
+    assert captured["level"] == "error"
+    assert "Telegram notification failed" in captured["message"]
+    assert "token-123" not in captured["message"]
+    assert "[REDACTED]" in captured["message"]
+    assert heartbeat.request is None
+
+
+@override_settings(
+    **{
+        **ALERT_SETTINGS,
+        "TELEGRAM_BOT_TOKEN": "",
+        "TELEGRAM_CHAT_ID": "",
+        "SENTRY_DSN": SENTRY_DSN,
+        "BETTER_STACK_RESOURCES_HEARTBEAT_URL": RESOURCES_HEARTBEAT_URL,
+    }
+)
+def test_missing_telegram_settings_are_reported_to_sentry(usage, sentry, heartbeat):
+    usage(disk=81.0, memory=50.0)
+
+    with pytest.raises(CommandError, match="TELEGRAM_BOT_TOKEN"):
+        run_command()
+
+    assert len(sentry.messages) == 1
+    captured = sentry.messages[0]
+    assert captured["level"] == "error"
+    assert "TELEGRAM_BOT_TOKEN" in captured["message"]
+    assert heartbeat.request is None
+
+
+@override_settings(
+    **{
+        **ALERT_SETTINGS,
+        "SENTRY_DSN": SENTRY_DSN,
+        "BETTER_STACK_RESOURCES_HEARTBEAT_URL": RESOURCES_HEARTBEAT_URL,
+    }
+)
+def test_a_successful_run_pings_the_resources_heartbeat(usage, sentry, heartbeat):
+    usage(disk=10.0, memory=20.0)
+
+    run_command()
+
+    assert heartbeat.request.full_url == RESOURCES_HEARTBEAT_URL
+    assert heartbeat.request.method == "GET"
+    assert sentry.messages == []
+
+
+@override_settings(
+    **{
+        **ALERT_SETTINGS,
+        "BETTER_STACK_RESOURCES_HEARTBEAT_URL": RESOURCES_HEARTBEAT_URL,
+    }
+)
+def test_a_successful_alert_pings_the_resources_heartbeat(usage, telegram, heartbeat):
+    usage(disk=81.0, memory=50.0)
+
+    run_command()
+
+    assert len(telegram) == 1
+    assert heartbeat.request.full_url == RESOURCES_HEARTBEAT_URL
+
+
+@override_settings(
+    **{
+        **ALERT_SETTINGS,
+        "BETTER_STACK_RESOURCES_HEARTBEAT_URL": RESOURCES_HEARTBEAT_URL,
+    }
+)
+def test_a_run_with_no_message_due_still_pings_the_heartbeat(usage, telegram, heartbeat, clock):
+    usage(disk=85.0, memory=50.0)
+    run_command()
+    heartbeat.request = None
+    clock.advance(hours=1)
+
+    run_command()
+
+    assert len(telegram) == 1
+    assert heartbeat.request.full_url == RESOURCES_HEARTBEAT_URL
+
+
+@override_settings(
+    **{
+        **ALERT_SETTINGS,
+        "SENTRY_DSN": "",
+        "BETTER_STACK_RESOURCES_HEARTBEAT_URL": "",
+    }
+)
+def test_without_sentry_or_a_heartbeat_url_a_failure_sends_nothing(
+    usage, sentry, heartbeat, failing_telegram
+):
+    usage(disk=81.0, memory=50.0)
+
+    with pytest.raises(CommandError):
+        run_command()
+
+    assert sentry.messages == []
+    assert heartbeat.request is None
