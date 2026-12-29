@@ -539,22 +539,26 @@ to a per-store target built from a template, so the printed label never changes
 Production starts empty. The operator sheet is the source of truth.
 
 1. `createsuperuser` for the platform operator (plus-addressed email).
-2. `create_store` for `anime`, `kawaii`, `llaveros`, `pamika` and `home` **without**
-   `--owner`; the command accepts no owner.
-3. `create_staff_user --role owner` for the business owner on each store; it
+2. `create_store` for `chirgo` **without** `--owner`; the command accepts no
+   owner. Chirgo Store is our one store, and its brands are sections inside it
+   (ADR-0042): Kawaii (`kawaii`), Kitsune (`kitsune`), Charmy (`charmy`),
+   Abrigadita (`abrigadita`) and Pamika (`pamika`).
+3. `create_staff_user --role owner --store chirgo` for the business owner; it
    creates the user and the membership. Then
    `manage.py changepassword <owner-email>` and hand the password over
    out-of-band.
-4. `load_catalog_schema --store <slug> --file <schema>` from the versioned
-   per-store schema (categories with their option and attribute schemas, plus
-   suppliers, including the "Por definir" placeholder). It is idempotent, never
-   deletes and never changes a used `sku_code`; `--dry-run` shows the diff first.
-   The file format is `catalog.definition-file` in `docs/contracts/catalog.md`.
-5. `import_catalog --store <slug> --csv <rows>` for each store, with only a
-   sample of a few products: the full catalog enters through the Phase 4c
-   product entry, in one pass with its photos and labels.
+4. `load_catalog_schema --store chirgo --file <schema>` from the versioned
+   schema, which lists the sections and the categories of each, with their
+   option and attribute schemas, plus suppliers, including the "Por definir"
+   placeholder. Category `sku_code` values are unique across the whole store. It
+   is idempotent, never deletes and never changes a used `sku_code`; `--dry-run`
+   shows the diff first. The file format is `catalog.definition-file` in
+   `docs/contracts/catalog.md`.
+5. `import_catalog --store chirgo --csv <rows>`, with only a sample of a few
+   products per section: the full catalog enters through the Phase 4c product
+   entry, in one pass with its photos and labels.
 6. `verify_catalog_import --manifest <catalog-manifest.json>` reads the manifest
-   that points at each store's definition and rows and reports every mismatch in
+   that points at `chirgo`'s definition and rows and reports every mismatch in
    stores, categories, suppliers, designs, products, variants and SKUs (prices
    and attributes included). It is read-only, exits nonzero on any mismatch,
    supports `--json` and `--ignore-extra`, and excludes images. The manifest
@@ -568,8 +572,8 @@ Production starts empty. The operator sheet is the source of truth.
   Django admin and operations. The operator and the business owner are the same
   person, with two distinct emails (plus-addressing, e.g.
   `name+admin@gmail.com` for the superuser).
-- The **business owner** is a normal User with the `owner` role on every
-  store and `is_staff = False`. The owner uses Quetzal, not the Django admin.
+- The **business owner** is a normal User with the `owner` role on Chirgo Store
+  and `is_staff = False`. The owner uses Quetzal, not the Django admin.
 - `create_staff_user --email <e> --store <slug> --role <role>` creates a user
   with an unusable password if absent and grants or keeps the membership. It
   never resets a password and never escalates a role silently. An inactive
