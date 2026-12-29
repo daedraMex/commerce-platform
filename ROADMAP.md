@@ -448,8 +448,9 @@ proveedor no se conoce.
 **Segmentación y catálogo de llaveros:** las campañas dentro de Charmy se segmentan con
 colecciones (`Kawaii`, `Anime`, `Superheroes`, `Animals`, `Wholesale/Starter kit`), no con más
 secciones ni tiendas. Un llavero podrá listarse más adelante en Kawaii o Kitsune a través de una
-colección, sin duplicar producto ni stock; se empieza sin eso. Una categoría sí puede moverse a
-otra sección, y los `OrderItem` viejos conservan la sección que guardaron al momento de la venta. La categoría de llaveros es datos, no código: un
+colección, sin duplicar producto ni stock; se empieza sin eso. Un producto nunca cambia de
+categoría (la regla de AGENTS.md); una categoría sí puede moverse a otra sección, y los
+`OrderItem` viejos conservan la sección que guardaron al momento de la venta. La categoría de llaveros es datos, no código: un
 producto por serie (por ejemplo, "Llavero Demon Slayer"), con una opción obligatoria "Personaje"
 (una variante por personaje o pose, cada una con su propio SKU, stock y foto) y una opción "Color"
 opcional solo cuando un personaje viene en varios colores (por ejemplo, Spider-Man azul y rojo).
