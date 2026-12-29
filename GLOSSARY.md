@@ -318,7 +318,7 @@ An AI worker the platform runs on behalf of a store, such as the Instagram publi
 _Avoid_: Bot, assistant
 
 **Store mascot**:
-The named character with its own personality that a store's sales agent presents itself as; it is a persona of the agent, not a person and not a generic assistant. Chirgo Store's is the kitten, and each section has one of its friends, its section mascot, which the agent answers as when the customer comes from that section; names are still to be defined.
+The named character with its own personality that a store's sales agent presents itself as; it is a persona of the agent, not a person and not a generic assistant. Chirgo Store's is Timmy, the kitten, and each section has one of his friends, its section mascot, which the agent answers as when the customer comes from that section; the friends' names are still to be defined.
 _Avoid_: Avatar, bot persona, character (alone)
 
 **Agent definition**:
