@@ -16,6 +16,9 @@ Read docs/architecture.md when a ticket touches more than one module, adds a mod
 or crosses areas (backend, console, factory): it maps the code and names the ADR that
 rules each part.
 
+Read docs/design.md before any ticket that adds or changes a screen: no screen is coded
+without its Figma frames, phone (390 px) first and then desktop (1440 px) (ADR-0043).
+
 ## Development workflow
 - This project uses the Matt Pocock skills workflow (skills in .agents/skills):
   /grill-with-docs -> /to-spec -> /to-tickets -> /implement -> /code-review -> /retro.
