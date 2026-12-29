@@ -20,5 +20,5 @@ before desktop adds layout. Design tickets are human work, not ready for the nig
 - New storefront screens (`/chirgo`, `/chirgo/<section>`, `/chirgo/p/<slug>`) and any new Quetzal
   screen get their own Figma design tickets ahead of the code tickets that depend on them.
 - A code ticket that has no design ticket and no Figma frame is not ready for implementation.
-- Existing screens already specified from the "Quetzal — Mocks" Figma file (#320 series) are
+- Existing screens already specified from the "Quetzal — Mocks" Figma file (#370–#379) are
   already covered by this rule.
