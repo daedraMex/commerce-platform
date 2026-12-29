@@ -15,7 +15,9 @@ Figma and works only from what the ticket text says.
 ## Figma files
 
 - Quetzal (staff console): "Quetzal — Mocks" — https://www.figma.com/design/9bbRD3zcygZ3djpOMKdjH4/
-- Storefront: the design ticket names the Figma file and the frame names it delivers.
+- Storefront: "Chirgo Store — Storefront" — https://www.figma.com/design/TFgCsrqFvYzDuAVHk8C1XH/
+  (pages "Producto (#388)", "Portada (#386)" and "Sección (#387)", plus "Componentes y tokens"
+  and "Logo y assets"). Each design ticket names the frames it delivers.
 
 ## Quetzal en escritorio
 
