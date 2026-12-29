@@ -17,6 +17,12 @@ Figma and works only from what the ticket text says.
 - Quetzal (staff console): "Quetzal — Mocks" — https://www.figma.com/design/9bbRD3zcygZ3djpOMKdjH4/
 - Storefront: the design ticket names the Figma file and the frame names it delivers.
 
+## Quetzal en escritorio
+
+In Quetzal on desktop, the console fills the window height: the sidebar and the top bar stay fixed,
+and only the main area scrolls vertically. Desktop frames in Figma are 1440 × 1024 with the scroll
+behavior set to "Main".
+
 ## Design ticket checklist
 
 - [ ] The Figma file and frame names are in the ticket body, for both 390 px and 1440 px.
