@@ -24,11 +24,12 @@ The mascot is the persona of the sales agent (`@ventas`), not a separate agent: 
 ## Amendment (2026-12-29)
 
 Our business now runs one store, Chirgo Store, with sections inside it (ADR-0042), so its WhatsApp
-assistant has a single number, a single conversation board and a single order list. The kitten is
-Chirgo's main mascot, and each section has one of its friends as its own mascot; the friends' names
-and personalities are still to be defined. When the customer arrives from a section's WhatsApp
-button, whose prefilled message says "Hola, vengo de <section>", the agent answers as that
-section's mascot; when the customer writes without naming a section, the kitten answers. These are
+assistant has a single number, a single conversation board and a single order list. Timmy, the
+kitten, is Chirgo's main mascot, and each section has one of his friends as its own mascot; the
+friends' names and personalities are still to be defined. When the customer arrives from a
+section's WhatsApp button, whose prefilled message says "Hola, vengo de <section>", the agent
+answers as that section's mascot; when the customer writes without naming a section, Timmy
+answers. These are
 personas of the same sales agent, not separate assistants or numbers, and the Quetzal board shows
 the originating section on each card with a filter by section. For the SaaS, each store still has
 its own number and its own store mascot.
