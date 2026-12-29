@@ -61,3 +61,15 @@ resolves an active variant, not only a published one: a piece can be in the shop
 before its product is published online. From Phase 7, a published product's
 target is its storefront page and an unpublished product's target stays the
 store's WhatsApp, so a printed label never leads to a 404.
+
+## Amendment (2026-12-29)
+
+With the move to one store, Chirgo Store (ADR-0042), new labels encode the store
+slug `chirgo`: `https://q.berlekgroup.com/chirgo/<SKU>`. The SKU is now unique
+across the whole store. The slugs of the retired stores — `kawaii`, `anime`,
+`llaveros`, `home` and `pamika` — stay forever as aliases of the label-link
+route so any label already printed with them keeps resolving to its product; the
+section a product belongs to is not part of the link. The short form
+`https://q.berlekgroup.com/c/<code>` is unchanged. The Phase 7 target is the
+product page `/chirgo/p/<product-slug>`, and the WhatsApp fallback text names
+Chirgo Store; labels themselves carry Chirgo Store's brand, never a section's.

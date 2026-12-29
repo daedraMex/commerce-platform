@@ -8,7 +8,7 @@ storefront, and the AI agents that sell and publish on their behalf.
 ### Stores and rollout
 
 **Store**:
-A shop the platform sells through, with its own catalog, inventory, staff and theme. Stores are data, not code.
+A shop the platform sells through, with its own catalog, inventory, staff and theme. Stores are data, not code. Our own business runs one store, Chirgo Store (slug `chirgo`), which sells through its sections.
 _Avoid_: Shop, brand, site, tenant
 
 **Feature flag**:
@@ -92,11 +92,19 @@ A characteristic of a product that its category says it must or may have, such a
 _Avoid_: Property, feature, spec
 
 **SKU**:
-The code that identifies a variant within its store, the same whatever its letter case.
+The code that identifies a variant within its store, the same whatever its letter case. In Chirgo Store, a category's SKU code is unique across the whole store.
 _Avoid_: Barcode, reference
 
+**Section**:
+A brand area inside a store, with its own name, slug, logo, colors and social accounts. Its categories and their products belong to it, and a collection may list its products in another section without duplicating them. In our own business every section lives in Chirgo Store, the one store with the single cart, order list, WhatsApp number and inventory: Kawaii (stationery), Kitsune (anime), Charmy (keychains and plush), Abrigadita (home) and Pamika (toys). A section's brand appears only on its own page, its logo and its social accounts, while the storefront shell and Quetzal always carry the store's brand.
+_Avoid_: Store, brand (alone), sub-store, department
+
+**Section page**:
+The public page at `/chirgo/<section-slug>` where a section shows its brand and its products, and the link its social bios point to.
+_Avoid_: Brand page, store page
+
 **Category**:
-The type of a product, such as blankets or figure pillows, which defines the attributes and options its products have. Every product has exactly one.
+The type of a product, such as blankets or figure pillows, which defines the attributes and options its products have. It belongs to exactly one section, and every product has exactly one.
 _Avoid_: Product type, department
 
 **Design**:
@@ -120,11 +128,11 @@ The supplier named "Por definir" that each store assigns to a design whose real 
 _Avoid_: Unknown supplier, default supplier
 
 **Product label**:
-A sticker on one piece that shows the store, the product's name, its variant and its SKU, with a QR code that encodes its label link. It never shows a price: the price is on the shelf sign and the link. Staff scan it to sell and count; customers scan it to open the product.
+A sticker on one piece that shows the store, the product's name, its variant and its SKU, with a QR code that encodes its label link. It never shows a price: the price is on the shelf sign and the link. Staff scan it to sell and count; customers scan it to open the product. It carries the store's brand, never a section's.
 _Avoid_: Tag, barcode, price tag, shelf label
 
 **Label link**:
-The fixed link a product label encodes, in one of two forms: the normal `https://q.berlekgroup.com/<store>/<SKU>`, or the short `https://q.berlekgroup.com/c/<code>` on the 63x22 mm keychain tag. The platform redirects either form to the product. It never changes once printed.
+The fixed link a product label encodes, in one of two forms: the normal `https://q.berlekgroup.com/<store>/<SKU>`, or the short `https://q.berlekgroup.com/c/<code>` on the 63x22 mm keychain tag. The platform redirects either form to the product. It never changes once printed; the slug of a retired store stays as a permanent alias so its printed labels keep resolving.
 _Avoid_: Product URL (that is the page, which may change), QR URL
 
 **Label code**:
@@ -232,8 +240,12 @@ A request to buy one or more variants from one store.
 _Avoid_: Purchase, sale, cart
 
 **Order item**:
-One line of an order, keeping a copy of the variant's name, SKU and price at the time it was ordered.
+One line of an order, keeping a copy of the variant's name, SKU, price and section at the time it was ordered, so later changes to the catalog or to a category's section never rewrite history.
 _Avoid_: Line, order line
+
+**Section sales report**:
+The amount and piece count sold per section, per channel or by both, over a day, week, month or year. It counts only paid orders, in the period of their payment date, at the amount actually charged per line after discounts and minus refunds; returns subtract their pieces and amount. Periods break in the store's timezone (America/Mexico_City by default), Monday to Sunday, and read the section each order item kept.
+_Avoid_: Section dashboard, brand report
 
 **Storefront**:
 The single web application that shows each store to customers, themed for the store resolved from the domain.
@@ -248,7 +260,7 @@ Where an order was placed: the storefront, in person, TikTok Shop, a marketplace
 _Avoid_: Source, platform, origin
 
 **In-person sale**:
-An order taken at the shop counter in Quetzal by scanning each piece, paid in cash, with channel in person.
+An order taken at the shop counter in Quetzal by scanning each piece, paid in cash, with channel in person. A basket may mix pieces from several sections of the store.
 _Avoid_: POS sale, local sale, walk-in
 
 **Sales receipt**:
@@ -306,7 +318,7 @@ An AI worker the platform runs on behalf of a store, such as the Instagram publi
 _Avoid_: Bot, assistant
 
 **Store mascot**:
-The named character with its own personality that a store's sales agent presents itself as; it is a persona of the agent, not a person and not a generic assistant.
+The named character with its own personality that a store's sales agent presents itself as; it is a persona of the agent, not a person and not a generic assistant. Chirgo Store's is the kitten, and each section has one of its friends, its section mascot, which the agent answers as when the customer comes from that section; names are still to be defined.
 _Avoid_: Avatar, bot persona, character (alone)
 
 **Agent definition**:

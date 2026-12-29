@@ -336,7 +336,13 @@ variante devuelve 409, y la hoja de stock de una tienda queda importada como su 
 - Etiquetas en lote: el staff sube una hoja `sku,cantidad` y sale una etiqueta por pieza, con
   el mismo formato que las de la 4c (la impresión por producto ya llega en la 4c). Reemplaza el
   script que se usa hoy para el inventario inicial.
-- Al final de la fase, un endpoint de ventas del día por canal para los tableros.
+- Al final de la fase, un endpoint de ventas para los tableros, con desglose por sección, por
+  canal o por ambos, en periodos de día, semana, mes y año (ADR-0042). Cuenta solo pedidos
+  pagados, en el periodo de su fecha de pago (apartados y cotizados no cuentan); el monto es lo
+  efectivamente cobrado por línea después de descuentos y menos reembolsos, y las devoluciones
+  restan piezas y monto. Todos los canales, en MXN con IVA incluido, cortes en la zona horaria de
+  la tienda (`America/Mexico_City` por defecto), de lunes a domingo; la sección sale de cada
+  `OrderItem`, que la guarda al momento de la venta.
 **Criterio de salida:** una venta en el local descuenta stock, queda como pedido con canal local e
 imprime su ticket, y una etiqueta impresa desde Quetzal se escanea y encuentra su variante.
 
@@ -382,65 +388,81 @@ para los envíos; las etiquetas de producto van en su propia impresora (4c).
 **Criterio de salida:** un pedido en staging se cotiza, se genera y descarga su guía, y el precio
 mostrado incluye el recargo.
 
-### Fase 7 — Storefront y las cinco tiendas
-**Objetivo:** vender en tu propio dominio con las cinco tiendas: `home`, `kawaii`, `llaveros`,
-`anime` y `pamika`.
+### Fase 7 — Storefront de Chirgo Store con secciones
+**Objetivo:** vender en tu propio dominio en una sola tienda, Chirgo Store (`chirgo`), con sus
+cinco secciones: Kawaii (`kawaii`), Kitsune (`kitsune`), Charmy (`charmy`), Abrigadita
+(`abrigadita`) y Pamika (`pamika`) (ADR-0042).
 **Va en su propio carril desde la 4c.** Todo lo que solo lee el catálogo (catálogo, producto,
-búsqueda, colecciones y el tema de cada tienda) empieza ya, con la API pública del catálogo y el
+búsqueda, colecciones y el tema de Chirgo) empieza ya, con la API pública del catálogo y el
 `packages/api-client` que existen desde la 4b. El carrito, el checkout y la confirmación llevan
 `Blocked by:` el contrato de pedidos y checkout de la fase 5 y la fase 6. El video de la página de
 producto lleva `Blocked by:` la 4d.
-**Entregables:** un solo `storefront` en Next.js con tema por tienda, resuelta por dominio:
-catálogo, producto (con el video público que la API devuelve desde la fase 4d), carrito, checkout,
-confirmación e historial; SEO; zoom solo en imágenes de al menos 1,200 px de ancho (ADR-0033);
-despliegue en Vercel (plan Pro) con previews. Usa el `packages/api-client` y la sesión con BFF
-(ADR-0027) que ya existen desde la 4b; el tema completo por tienda se decide en su
-/grill-with-docs. Cada tienda tiene su dominio y su tema, sin app nueva.
-**Link de etiqueta:** el QR de la etiqueta de producto ya lleva un link fijo, en su forma normal
-`https://q.berlekgroup.com/<tienda>/<SKU>` o, en la tira de llavero, en su forma corta
-`https://q.berlekgroup.com/c/<code>` (ADR-0035), que la plataforma redirige al producto. La URL
-pública de la página la decide esta fase y puede cambiar después, porque las etiquetas no la
-codifican: solo cambia la redirección. Si el producto no está publicado, la redirección se queda
-en el WhatsApp de la tienda, nunca en un 404. No hay etiqueta de anaquel.
-**Cada tienda abre cuando está lista:** el storefront se construye para las cinco, y cada tienda
-abre al público en cuanto tiene su catálogo cargado, sus fotos y las funciones de la fase 5 que
-necesitan sus productos; las demás no la esperan. Solo `home` tiene imágenes del proveedor
-(ADR-0033): `kawaii`, `llaveros`, `anime` y `pamika` necesitan fotos propias de cada variante.
-`pamika` necesita "Open box" para los squishies y los paquetes; `llaveros` necesita abrir paquete
-para las docenas MIX.
-**Líneas de producto:** las tiendas se dividen por público en cinco: `anime` (mercancía de
-anime: gorras, playeras y otros productos de anime), `kawaii` (papelería kawaii: portatarjetas
-de BTS, lomo cards, libretas, stickers y plumas; mercancía de K-pop, snacks y frazadas),
-`pamika` (juguetes, slimes y squishies), `llaveros` (llaveros de todo tipo: kawaii, anime, superhéroes y animales; menudeo y
-mayoreo para revendedores) y `home` (frazadas). Los llaveros van a `llaveros`, no a `kawaii`. Las
-bolsas y mochilas van a `anime` o `kawaii` según su diseño. Una línea solo se vuelve tienda nueva
-cuando tiene otro comprador. Las tiendas son datos (`create_store`) y las categorías también
-(ADR-0024).
-**Una frazada en dos tiendas:** el mismo diseño de frazada se vende en `home` y en `kawaii` como
-dos productos con stock separado; se compra stock para cada tienda.
-**Datos del catálogo:** las categorías de `kawaii`, `llaveros`, `anime` y `pamika` las crea como datos un
-script fuera del repositorio. Color, tamaño de papel, piezas, presentación (caja cerrada o pieza
+**Figma antes que código:** ninguna pantalla se codifica sin su diseño en Figma, primero la de
+móvil (390 px) y luego la de escritorio (1440 px); los tickets de código declaran su ticket de
+diseño en `Blocked by:` (ADR-0043, `docs/design.md`).
+**Entregables:** un solo `storefront` en Next.js para Chirgo Store: catálogo, producto (con el
+video público que la API devuelve desde la fase 4d), carrito, checkout, confirmación e historial;
+SEO; zoom solo en imágenes de al menos 1,200 px de ancho (ADR-0033); despliegue en Vercel (plan
+Pro) con previews. Usa el `packages/api-client` y la sesión con BFF (ADR-0027) que ya existen
+desde la 4b; el tema completo de Chirgo se decide en su /grill-with-docs. Las páginas son: la
+portada `/chirgo` (marca Chirgo, menú de secciones, productos de todas las secciones), la página
+de sección `/chirgo/<seccion>` (marca de la sección y su catálogo; es el link que va en la bio de
+TikTok e Instagram de cada sección) y la página de producto `/chirgo/p/<slug>`, de la tienda y no
+de la sección (la sección es un breadcrumb). La cáscara (header, carrito, checkout, footer) lleva
+siempre la marca de Chirgo; la marca de una sección aparece solo en su página, su logo y sus
+redes.
+**Link de etiqueta:** el QR de la etiqueta de producto lleva un link fijo, en su forma normal
+`https://q.berlekgroup.com/chirgo/<SKU>` o, en la tira de llavero, en su forma corta
+`https://q.berlekgroup.com/c/<code>` (ADR-0035); los slugs viejos `kawaii`, `anime`, `llaveros`,
+`home` y `pamika` quedan como alias permanentes para las etiquetas ya impresas. La plataforma
+redirige al producto en `/chirgo/p/<slug>`; si el producto no está publicado, la redirección se
+queda en el WhatsApp de Chirgo, nunca en un 404. No hay etiqueta de anaquel.
+**Chirgo abre cuando está listo, y cada sección aparece cuando tiene catálogo:** el storefront se
+construye para Chirgo y sus secciones; Chirgo abre al público en cuanto tiene su catálogo cargado,
+sus fotos y las funciones de la fase 5 que necesitan sus productos. Cada sección aparece en la
+portada en cuanto tiene productos publicados con fotos; una sección inactiva o vacía no se muestra
+y su página responde no encontrada. Solo Abrigadita tiene imágenes del proveedor (ADR-0033):
+Kawaii, Kitsune, Charmy y Pamika necesitan fotos propias de cada variante. Pamika necesita "Open
+box" para los squishies y los paquetes; Charmy necesita abrir paquete para las docenas MIX.
+**Secciones y líneas de producto:** las secciones son datos (`Section`), como las categorías:
+Kawaii (`kawaii`, papelería: libretas, stickers, plumas, carpetas, repuestos de hojas y lomo
+cards), Kitsune (`kitsune`, anime: gorras, playeras y otros productos de anime; las bolsas y
+mochilas van a Kitsune según su diseño), Charmy (`charmy`, llaveros de todo tipo —kawaii, anime,
+superhéroes y animales—, menudeo y mayoreo para revendedores, y peluches), Abrigadita
+(`abrigadita`, hogar: frazadas) y Pamika (`pamika`, juguetes, slimes y squishies). Los llaveros
+van a Charmy. Cada sección tiene su propia cuenta de TikTok e Instagram, que lleva a su página
+`/chirgo/<seccion>`. Ropa de mujer y ropa interior serán secciones nuevas más adelante, dadas de
+alta como datos sin tocar código. Una línea nueva se vuelve sección nueva, no tienda nueva; las
+tiendas siguen siendo datos para el SaaS.
+**Un producto en una sección y en varias por colección:** un producto vive en una sola sección
+por su categoría; el mismo producto puede aparecer en otra sección a través de una colección, sin
+duplicar el producto ni el inventario. Ya no se vende el mismo diseño como dos productos con stock
+separado.
+**Datos del catálogo:** un solo archivo de definición de catálogo de `chirgo` lista las cinco
+secciones y sus categorías; `load_catalog_schema` lo carga y los `sku_code` de categoría son
+únicos en toda la tienda. Color, tamaño de papel, piezas, presentación (caja cerrada o pieza
 suelta) y talla de ropa son opciones, así que cada combinación es una variante con su propio SKU y
 su propio stock; todo lo demás es un atributo. Los diseños usan sus proveedores reales (Beka,
 Altos, Adeko, Arcade Store, …) o el proveedor de relleno "Por definir" de su tienda cuando el
 proveedor no se conoce.
-**Segmentación y catálogo de llaveros:** las campañas dentro de `llaveros` se segmentan con
+**Segmentación y catálogo de llaveros:** las campañas dentro de Charmy se segmentan con
 colecciones (`Kawaii`, `Anime`, `Superheroes`, `Animals`, `Wholesale/Starter kit`), no con más
-tiendas. Un llavero podrá listarse más adelante también en `kawaii` o `anime` como un producto
-separado con su propio stock asignado; se empieza sin eso. Los productos nunca se mueven entre
-tiendas, así que cada línea se coloca en su tienda final desde el inicio. La categoría de
-llaveros es datos, no código: un producto por serie (por ejemplo, "Llavero Demon Slayer"), con
-una opción obligatoria "Personaje" (una variante por personaje o pose, cada una con su propio
-SKU, stock y foto) y una opción "Color" opcional solo cuando un personaje viene en varios
-colores (por ejemplo, Spider-Man azul y rojo). Nunca se usa "Color" para decir el personaje:
-rompe los filtros del storefront, los feeds de catálogo y el texto que escriben los agentes.
-Tamaño y material son atributos de la categoría, iguales para todas las variantes.
+secciones ni tiendas. Un llavero podrá listarse más adelante en Kawaii o Kitsune a través de una
+colección, sin duplicar producto ni stock; se empieza sin eso. Los productos nunca cambian de
+categoría; una categoría sí puede moverse a otra sección, y los `OrderItem` viejos conservan la
+sección que guardaron al momento de la venta. La categoría de llaveros es datos, no código: un
+producto por serie (por ejemplo, "Llavero Demon Slayer"), con una opción obligatoria "Personaje"
+(una variante por personaje o pose, cada una con su propio SKU, stock y foto) y una opción "Color"
+opcional solo cuando un personaje viene en varios colores (por ejemplo, Spider-Man azul y rojo).
+Nunca se usa "Color" para decir el personaje: rompe los filtros del storefront, los feeds de
+catálogo y el texto que escriben los agentes. Tamaño y material son atributos de la categoría,
+iguales para todas las variantes.
 **Lanzamientos (después de abrir):** los productos nuevos se dan de alta ocultos y se liberan
-juntos como un lanzamiento con fecha y hora, por ejemplo al empezar un live: a esa hora se publican
-todos, aparecen en una sección de lo nuevo de su tienda y, con los agentes de la fase 9, se anuncian
-en Instagram. Mientras no exista, el staff publica varios a la vez desde la 4c.
-**Criterio de salida:** cada una de las cinco tiendas está abierta en su dominio y alguien compró
-en ella.
+juntos como un lanzamiento con fecha y hora, por ejemplo al empezar un live: a esa hora se
+publican todos, aparecen en lo nuevo de su sección y de Chirgo y, con los agentes de la fase 9, se
+anuncian en Instagram. Mientras no exista, el staff publica varios a la vez desde la 4c.
+**Criterio de salida:** Chirgo Store está abierto en su dominio con sus cinco secciones y alguien
+compró en él.
 
 ### Fase 8 — Canales
 **Objetivo:** vender en todos los canales sin descuadrar el stock.
@@ -491,19 +513,25 @@ aparece en Instagram.
 - Adaptador de WhatsApp: webhook con firma, envío de mensajes, plantillas aprobadas.
 - Agente `@ventas`: busca productos, consulta stock, arma el carrito, genera link de pago,
   traspasa a humano; un turno a la vez por conversación con agrupación de mensajes en ráfaga.
-- **Mascota de la tienda:** el asistente de WhatsApp de cada tienda se presenta como la mascota de
-  la tienda, un personaje con nombre y personalidad, no como una persona ni como un "asistente"
-  genérico (ADR-0041). La clienta escribe sin presión, a cualquier hora y a su ritmo. Se valida
-  primero en una sola tienda como piloto de 2–3 semanas, midiendo respuesta al primer mensaje,
-  conversaciones que llegan a Apartado/Pagado y peticiones de hablar con una persona; si funciona,
-  se extiende a las demás tiendas, cada una con su mascota. El asistente traspasa a una persona en
-  horario de atención (lunes a sábado, 10:00–19:00) para mayoreo grande o quejas.
-- Tablero de conversaciones en Quetzal, por tienda, con las columnas Nuevo → Cotizado → Apartado →
-  Pagado → Entregado. Las tarjetas se mueven solas por eventos del sistema: primer mensaje o
-  escaneo de QR, cotización o link de pago enviado, anticipo, pago confirmado por el proveedor y
-  entrega. Cada tarjeta muestra nombre, interés, monto, canal de origen, etiquetas (reventa,
-  mayoreo, regalo, VIP) e historial. Vista de tablero y de tabla, con conteo y total por columna.
-  Reemplaza a la bandeja de traspaso como vista principal; el aviso en Teams se mantiene.
+- **Mascota de la tienda:** el asistente de WhatsApp se presenta como la mascota de la tienda, un
+  personaje con nombre y personalidad, no como una persona ni como un "asistente" genérico
+  (ADR-0041). En nuestro negocio hay una sola tienda, Chirgo Store, con un solo número de WhatsApp
+  (ADR-0042): el gato es la mascota principal de Chirgo y cada sección tiene a uno de sus amigos
+  como mascota propia (nombres y personalidades por definir). Con el mensaje precargado "Hola,
+  vengo de <sección>", el agente responde como la mascota de esa sección; si la clienta escribe
+  sin sección, responde el gato. La clienta escribe sin presión, a cualquier hora y a su ritmo. Se
+  valida primero en Chirgo como piloto de 2–3 semanas, midiendo respuesta al primer mensaje,
+  conversaciones que llegan a Apartado/Pagado y peticiones de hablar con una persona; para el
+  SaaS, cada tienda tendrá su propia mascota. El asistente traspasa a una persona en horario de
+  atención (lunes a sábado, 10:00–19:00) para mayoreo grande o quejas.
+- Tablero de conversaciones en Quetzal: uno solo para Chirgo Store (una sola bandeja para todas
+  las secciones), con las columnas Nuevo → Cotizado → Apartado → Pagado → Entregado. Las tarjetas
+  se mueven solas por eventos del sistema: primer mensaje o escaneo de QR, cotización o link de
+  pago enviado, anticipo, pago confirmado por el proveedor y entrega. Cada tarjeta muestra nombre,
+  sección de origen, interés, monto, canal de origen, etiquetas (reventa, mayoreo, regalo, VIP) e
+  historial, y el tablero tiene filtro por sección. Vista de tablero y de tabla, con conteo y
+  total por columna. Reemplaza a la bandeja de traspaso como vista principal; el aviso en Teams se
+  mantiene.
 - Mensajes enriquecidos en vez de párrafos: tarjeta de producto con su foto aprobada, y cotización
   con desglose (productos, envío, total) y link de pago.
 - `Order.conversation_id` y métricas de costo por conversación y tasa de traspaso.
