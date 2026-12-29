@@ -1,14 +1,17 @@
 # commerce-platform
 
 Monorepo for a multi-store e-commerce platform. One backend serves any number of
-stores (today `anime`: anime merchandise such as caps, t-shirts and other anime products;
-`kawaii`: kawaii stationery such as BTS holders, lomo cards, notebooks, stickers and pens;
-`llaveros`: keychains of every kind, retail and wholesale for resellers; `pamika`: toys,
-slimes and squishies; and `home`: blankets), a single themed storefront, a future mobile app, and a platform of AI
-agents (Instagram publishing, WhatsApp sales, customer follow-up, bundle suggestions).
+stores (today our business has one store, Chirgo Store, slug `chirgo`, with five
+sections: Kawaii (`kawaii`, stationery such as notebooks, stickers, pens, folders,
+paper refills and lomo cards), Kitsune (`kitsune`, anime merchandise such as caps,
+t-shirts and other anime products), Charmy (`charmy`, keychains of every kind,
+retail and wholesale for resellers, and plush), Abrigadita (`abrigadita`, home and
+blankets) and Pamika (`pamika`, toys, slimes and squishies)), a single themed
+storefront, a future mobile app, and a platform of AI agents (Instagram publishing,
+WhatsApp sales, customer follow-up, bundle suggestions).
 
 It runs for one business today and will become a SaaS later. New optional features are
-enabled for our own stores first (feature flags) and rolled out to others after.
+enabled for our own store first (feature flags) and rolled out to others after.
 
 Read GLOSSARY.md for the domain vocabulary, ROADMAP.md for phases and the
 Definition of Done, and docs/adr/ for the decisions already taken.
@@ -80,9 +83,12 @@ without its Figma frames, phone (390 px) first and then desktop (1440 px) (ADR-0
 - A SKU never changes once created: it is printed on product labels. A product never
   changes its store or its category.
 - A product label's QR code encodes a label link that never changes: the normal form
-  https://q.berlekgroup.com/<store>/<SKU>, or the short form
+  https://q.berlekgroup.com/<store>/<SKU> (today https://q.berlekgroup.com/chirgo/<SKU>;
+  the slugs of the retired stores `kawaii`, `anime`, `llaveros`, `home` and `pamika`
+  stay as permanent aliases so labels already printed keep resolving), or the short form
   https://q.berlekgroup.com/c/<code> on the 63x22 mm keychain tag. Neither form is the
-  product page URL; the platform redirects it (ADR-0035).
+  product page URL; the platform redirects it (ADR-0035 amendment, ADR-0042).
+- Product labels carry the store's brand, never a section's (ADR-0042).
 - A label code is four symbols from the 29-symbol alphabet, unique across every store,
   generated the first time a short label is printed, and never reused (ADR-0035).
 - Product labels never print a price (ADR-0038); the price is on the shelf sign and the link.
@@ -104,6 +110,9 @@ without its Figma frames, phone (390 px) first and then desktop (1440 px) (ADR-0
 
 ## Stores (one business today, SaaS later)
 - Never hardcode store names; stores are data, created with the `create_store` command.
+- Sections are data inside a store (ADR-0042); never hardcode section names or brand
+  colors. A section has brand identity and its own social accounts; the cart, orders,
+  WhatsApp inbox and inventory are store-wide.
 - Every business table belongs to a Store, directly or through its parent.
 - Endpoints are global by default; store-scoped endpoints opt in, and only they require
   the X-Store header (missing or unknown store returns 400).

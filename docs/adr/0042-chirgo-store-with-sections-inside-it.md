@@ -24,7 +24,8 @@ one order list, one inventory and one WhatsApp number, while each section keeps 
 - Sections are data, like stores: the initial load creates them from Chirgo's catalog definition,
   new sections are added later without code, and a section is deactivated, never deleted. An
   inactive or empty section is hidden from the storefront and its page returns not found.
-- Categories may move between sections; products travel with their category.
+- A product never changes its category (AGENTS.md rule). A category may move between
+  sections, and its products follow it to the new section.
 
 ## What is store-wide
 
