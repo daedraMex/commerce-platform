@@ -518,21 +518,35 @@ to a per-store target built from a template, so the printed label never changes
   on every host. Other hosts such as `api.berlekgroup.com` never answer a label
   link. Host matching ignores case and port. Left empty, there is no host
   restriction, which is how local development and the tests run.
-- The 6a target is WhatsApp:
+- New labels encode `chirgo` as the store slug, and the retired store slugs
+  `kawaii`, `anime`, `llaveros`, `home` and `pamika` stay forever as permanent
+  aliases of Chirgo's label links. Retired slugs are rejected as future store
+  slugs and never resolve as store slugs in the API `X-Store` header or Quetzal.
+- A publicly visible product redirects to the storefront product page
+  `<base>/<store>/p/<product-slug>?variant=<SKU>`, with `<store>` the canonical
+  store slug (`chirgo`), the variant preselected through the `variant` query
+  parameter, and `<base>` the storefront absolute base URL: `https://<Store.domain>`
+  when the store's domain is set, otherwise the single `STOREFRONT_BASE_URL`
+  setting for local development.
+- An active product that is not publicly visible (unpublished, in an inactive
+  section, and so on) falls back to WhatsApp:
   `https://wa.me/<number>?text=<urlencoded text>`, where the text is
-  `Hola <store name>, me interesa <SKU>` and the SKU is URL-encoded. Each store
-  may set its own number; otherwise one shared number is used.
+  `Hola <store name>, me interesa <SKU>` (naming Chirgo Store and the SKU) and
+  the SKU is URL-encoded. Each store may set its own number; otherwise one
+  shared number is used. The short link `/c/<code>` follows the same target
+  rules and keeps its alphabet unchanged.
 - The shared number is the `LABEL_WHATSAPP_NUMBER` environment variable in each
   Dokploy environment, with the country code (spaces and `+` are stripped). A
-  malformed value stops the backend at boot. Left empty, every label of a store
-  without its own number gets the 404 page, so set it before the first scan.
+  malformed value stops the backend at boot. Left empty, every label that needs
+  the WhatsApp fallback for a store without its own number gets the 404 page, so
+  set it before the first scan; a publicly visible product still redirects
+  without a number.
 - The store segment of the link is matched in any case and a trailing slash is
   accepted. On the label host, any other root path gets the same 404 page.
-- Unknown or inactive stores and SKUs get a minimal friendly **404** page
-  ("producto no disponible", plus the store name and link for a known store),
-  `noindex`, with no data leak.
-- Phase 7 changes only the target template to the storefront product page; the
-  link format and route are frozen.
+- Unknown or inactive stores, SKUs, products and categories get a minimal
+  friendly **404** page ("producto no disponible", plus the store name and link
+  for a known store), `noindex`, with no data leak.
+- The link format and routes are frozen; only the target rules above change.
 
 ## Initial load (once, in production)
 
