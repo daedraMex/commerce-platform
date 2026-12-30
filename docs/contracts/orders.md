@@ -29,8 +29,9 @@ section:
   after the move, never an existing order item's snapshot.
 - Deactivating a section never changes or clears an existing order item's snapshot. The
   section is deactivated, never deleted, so the reference stays valid.
-- Reporting reads the snapshot, not the current catalog: a past period stays under the
-  section identity the item stored at sale time.
+- Reporting reads the snapshot's section reference, not the product's current category:
+  moving a category to another section never rewrites a past period. Rows display the
+  referenced section's current `name` and `slug`, as stated in the report contract.
 - Production starts empty, so there is no backfill migration for existing order items.
 
 ## orders.section-sales-report
@@ -43,12 +44,16 @@ channel, or by both, over a day, week, month or year (ADR-0042).
 ### Endpoint and permission
 
 - Route: `GET /api/v1/staff/orders/section-sales-report/`.
-- Store-scoped: it requires the `X-Store` header (missing or unknown store returns `400`)
-  and every query filters by the request's store.
+- Store-scoped: it requires the `X-Store` header and every query filters by the request's
+  store.
 - Staff endpoint. Authorization happens inside the use case through the `Authorizer` with
   the permission `orders.view_sales`, held by `owner` and `store_admin`; a staff member
-  without that permission is refused even if the route is reachable.
-- Errors use RFC 9457 problem details with a stable `code`.
+  without that permission gets `403` with code `permission_denied`, even if the route is
+  reachable.
+- Errors use RFC 9457 problem details with a stable `code`:
+  - a missing or unknown store keeps the standard `400` store problem details;
+  - an invalid `period`, `date` or `dimension` returns `400` with code `validation_error`;
+  - a staff member without `orders.view_sales` gets `403` with code `permission_denied`.
 
 ### Parameters
 
@@ -93,10 +98,13 @@ channel, or by both, over a day, week, month or year (ADR-0042).
   inclusive, in the store's timezone; both are present for every period.
 - `totals` sums every row: `amount` and `pieces`.
 - Each row carries only the requested dimension fields plus `amount` and `pieces`:
-  - `dimension=section`: `section` (`id` from the snapshot reference, `name` and `slug`
-    from the copied snapshot);
+  - `dimension=section`: `section`, where `id` is the snapshot's section reference and
+    `name` and `slug` are that section's current values;
   - `dimension=channel`: `channel`;
   - `dimension=section_channel`: both `section` and `channel`.
+- Rows group by the snapshot's section reference (`section` id), never by the copied name
+  or slug. A section that is renamed during the period appears as one row with its
+  current `name` and `slug`; sections are never deleted, so the reference always resolves.
 - `amount` is in MXN with IVA included (ADR-0023), serialized as a decimal string;
   `pieces` is an integer. A section that had no activity is absent from `rows`.
 
@@ -104,14 +112,18 @@ channel, or by both, over a day, week, month or year (ADR-0042).
 
 - Only **paid** orders count, in the period of their **payment date**, resolved in the
   store's timezone. Layaways and quotes never count, nor do canceled or unpaid orders.
-- A line's amount is what was actually charged for that line after discounts, minus
-  refunds. All sales channels count; the report does not exclude any channel.
-- A return subtracts its pieces and its amount in the period of the return, attributed to
-  the original order item's section snapshot and channel, not to the section or channel of
-  anything current.
-- A refund without a returned piece count reduces the amount only, in the period of the
-  refund. Discounts are applied before assigning line amounts.
-- Grouping reads the section snapshot (`section`, `section_name`, `section_slug`): a
-  deactivated section still appears under its stored identity, and moving a category to
-  another section never rewrites a past period.
+- A line's amount is what was actually charged for that line after discounts, gross of
+  refunds and returns. All sales channels count; the report does not exclude any channel.
+- Refunds and returns are subtracted only in the period in which they happen, attributed
+  to the original order item's section snapshot and channel, never to the section or
+  channel of anything current. A line paid in March and fully returned in April counts in
+  March and is subtracted only in April.
+- A return subtracts its pieces and its amount in the period of the return. A refund
+  without a returned piece count reduces the amount only, in the period of the refund.
+  Discounts are applied before assigning line amounts.
+- Grouping keys on the snapshot's section reference (`section` id), never on the copied
+  name or slug. The row shows the section's current `name` and `slug` (sections are never
+  deleted), so a section renamed mid-period appears as one row. A deactivated section
+  still appears under its reference, and moving a category to another section never
+  rewrites a past period.
 - Bundle component items count under their own section snapshot.

@@ -248,7 +248,7 @@ One line of an order, keeping a copy of the variant's name, SKU, price and secti
 _Avoid_: Line, order line
 
 **Section sales report**:
-The amount and piece count sold per section, per channel or by both, over a day, week, month or year. It counts only paid orders, in the period of their payment date, at the amount actually charged per line after discounts and minus refunds; returns subtract their pieces and amount. Periods break in the store's timezone (America/Mexico_City by default), Monday to Sunday, and read the section each order item kept.
+The amount and piece count sold per section, per channel or by both, over a day, week, month or year. It counts only paid orders, in the period of their payment date, at the amount actually charged per line after discounts; refunds and returns are subtracted only in the period in which they happen, with returns subtracting their pieces and amount. Periods break in the store's timezone (America/Mexico_City by default), Monday to Sunday, and group by the section reference each order item kept.
 _Avoid_: Section dashboard, brand report
 
 **Storefront**:
