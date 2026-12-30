@@ -20,11 +20,12 @@ one updates this file and every consumer in the same pull request.
 | Target template (fallback) | `https://wa.me/<number>?text=<encoded text>` for a valid variant whose active product is not publicly visible, such as an unpublished product or one in an inactive section |
 | Text | `Hola <store name>, me interesa <SKU>`, with the stored SKU and the whole text URL-encoded; for Chirgo Store the store name is `Chirgo Store` |
 | Number source | `Store.whatsapp_number` when set; otherwise the shared `LABEL_WHATSAPP_NUMBER` setting, which must be empty or a valid number (a malformed value stops the boot) |
-| Absolute base URL | When the store's storefront domain (`Store.domain`) is set, `<base>` is `https://<Store.domain>`. Otherwise it is the single `STOREFRONT_BASE_URL` setting for local development, an absolute origin with scheme, host and optional port, with no trailing slash. The base never comes from the request host |
+| Absolute base URL | When the store's storefront domain (`Store.domain`) is set, it is a bare lowercase hostname (no scheme, path or port), so `<base>` is always `https://<Store.domain>`. Otherwise it is the single `STOREFRONT_BASE_URL` setting for local development, an absolute origin with scheme, host and optional port, with no trailing slash. The base never comes from the request host |
 | Success | `302` to the product page for a publicly visible product, or to the WhatsApp fallback otherwise |
 | Unknown or inactive store, SKU, product or category | `404` with the friendly HTML page |
 | Missing number for an otherwise valid label | `404` with the friendly HTML page; only the WhatsApp fallback needs a number, so a publicly visible product still redirects without one |
 | Other HTTP methods | `405`; `GET` and `HEAD` are accepted |
+| Any other root path | Any root path outside the reserved names -> `404` with the friendly HTML page, without a store |
 
 `RESERVED_ROOT_SEGMENTS` in `apps.shared.domain.store` is the one list of names the
 platform owns at the root. The label route's negative lookahead is built from it, and store
@@ -54,7 +55,8 @@ The page is minimal, always carries `X-Robots-Tag: noindex` and a `robots` meta 
 - `<SKU>` is the variant SKU, which never changes once created (ADR-0035).
 - `<product-slug>` is the product's current slug, as the storefront product page uses it.
 - `<base>` is the absolute storefront base URL: `https://<Store.domain>` when the store's
-  storefront domain is set, otherwise `STOREFRONT_BASE_URL`.
+  storefront domain is set (`Store.domain` is a bare lowercase hostname, with no scheme, path
+  or port), otherwise `STOREFRONT_BASE_URL`.
 - `<number>` is digits only, country code included, as `wa.me` expects them. A store
   number is stored normalized to digits; the shared setting is normalized the same way and
   both follow the same rule (`apps.shared.domain.whatsapp`).
@@ -75,7 +77,7 @@ The code's field, uniqueness, lifecycle and policy are `catalog.label-code`. The
 | Valid variant | The same as the normal link: the variant, its product and its category are active. Publication and section state are not required: a piece can be in the shop before its product is published online |
 | Publicly visible product | The same as the normal link: the product is published and publicly visible; otherwise the target falls back to WhatsApp |
 | Target | The same target rules as the normal link, resolved for the variant's store: `<base>/<store>/p/<product-slug>?variant=<SKU>` for a publicly visible product, or `https://wa.me/<number>?text=<encoded text>` for a valid variant whose active product is not publicly visible |
-| Base URL | The same absolute base URL rule as the normal link: `https://<Store.domain>` when set, otherwise the single `STOREFRONT_BASE_URL` setting for local development |
+| Base URL | The same absolute base URL rule as the normal link: `https://<Store.domain>` when set (`Store.domain` is a bare lowercase hostname, with no scheme, path or port), otherwise the single `STOREFRONT_BASE_URL` setting for local development |
 | Success | `302` |
 | Unknown code, inactive store, variant, product or category | `404` with the same friendly page as the normal link; no data leak |
 | Missing number for an otherwise valid label | `404` with the same friendly page; only the WhatsApp fallback needs a number, so a publicly visible product still redirects without one |
