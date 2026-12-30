@@ -11,6 +11,10 @@ storefront, and the AI agents that sell and publish on their behalf.
 A shop the platform sells through, with its own catalog, inventory, staff and theme. Stores are data, not code. Our own business runs one store, Chirgo Store (slug `chirgo`), which sells through its sections.
 _Avoid_: Shop, brand, site, tenant
 
+**Store timezone**:
+The IANA time zone a store breaks reporting periods in, `America/Mexico_City` by default.
+_Avoid_: Timezone setting, TZ, local time
+
 **Feature flag**:
 A per-store switch that turns a feature on for one store without turning it on for the others.
 _Avoid_: Toggle, setting
@@ -244,7 +248,7 @@ One line of an order, keeping a copy of the variant's name, SKU, price and secti
 _Avoid_: Line, order line
 
 **Section sales report**:
-The amount and piece count sold per section, per channel or by both, over a day, week, month or year. It counts only paid orders, in the period of their payment date, at the amount actually charged per line after discounts and minus refunds; returns subtract their pieces and amount. Periods break in the store's timezone (America/Mexico_City by default), Monday to Sunday, and read the section each order item kept.
+The amount and piece count sold per section, per channel or by both, over a day, week, month or year. It counts only paid orders, in the period of their payment date, at the amount actually charged per line after discounts; refunds and returns are subtracted only in the period in which they happen, with returns subtracting their pieces and amount. Periods break in the store's timezone (America/Mexico_City by default), Monday to Sunday, and group by the section reference each order item kept.
 _Avoid_: Section dashboard, brand report
 
 **Storefront**:
