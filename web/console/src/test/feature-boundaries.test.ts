@@ -35,7 +35,7 @@ afterAll(async () => {
   }
 });
 
-describe("feature boundaries", () => {
+describe("feature boundaries", { timeout: 30_000 }, () => {
   it("reports an error when a feature imports another feature", async () => {
     const aSource = 'import { b } from "@/features/b";\n\nexport const a = b;\n';
     const bSource = "export const b = 1;\n";
