@@ -11,6 +11,10 @@ storefront, and the AI agents that sell and publish on their behalf.
 A shop the platform sells through, with its own catalog, inventory, staff and theme. Stores are data, not code. Our own business runs one store, Chirgo Store (slug `chirgo`), which sells through its sections.
 _Avoid_: Shop, brand, site, tenant
 
+**Store timezone**:
+The IANA time zone a store breaks reporting periods in, `America/Mexico_City` by default.
+_Avoid_: Timezone setting, TZ, local time
+
 **Feature flag**:
 A per-store switch that turns a feature on for one store without turning it on for the others.
 _Avoid_: Toggle, setting
