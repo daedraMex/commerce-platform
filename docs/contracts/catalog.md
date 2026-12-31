@@ -4,23 +4,152 @@ The contracts of the catalog module, as merged code implements them (ADR-0031). 
 heading is a contract id for a ticket's **Contracts** section. A pull request that changes
 one updates this file and every consumer in the same pull request.
 
+## catalog.sections
+
+**Owner:** #395 (Phase 7 catalog sections)
+
+A **section** (GLOSSARY.md, ADR-0042) is a brand area inside one store and sits between
+`Store` and `Category`. Sections are data, like stores and categories: never hardcode a
+section name, slug or brand color.
+
+- **Ownership:** a section belongs to exactly one store (`Store` foreign key, `PROTECT`)
+  and never changes its store or is deleted. A section is deactivated with `is_active=false`
+  and never deleted.
+- **Slug:** unique within the store, normalized the same way as `Category.slug`, and
+  immutable once created because the section page is the permanent link in its social
+  bios. A section slug never contains `p` as its route segment: it may not be `p`
+  (ignoring case), the segment of the product page `/chirgo/p/<slug>`; a slug such as
+  `pamika` is valid.
+- **Identity only:** a section has no categories, products, inventory or WhatsApp number
+  of its own. Its categories carry the relationship; its products belong to it through
+  their category.
+
+| Field | Type | Rules |
+|---|---|---|
+| `name` | string | Required, non-empty display name. |
+| `slug` | string | Required, unique per store, normalized slug, never `p`; immutable. |
+| `description` | text | Optional, defaults to empty. |
+| `logo_url` | string or null | Optional logo image URL; only an absolute `https://` URL is accepted, any other scheme or a relative URL is rejected. The field carries no hardcoded brand asset. |
+| `brand_colors` | JSON object | Brand colors as data: a JSON object mapping color-role tokens to lowercase six-digit hex colors such as `#8b5e3c`; defaults to `{}`. |
+| `tiktok_url` | string or null | Optional TikTok profile URL; only an absolute `https://` URL is accepted. |
+| `instagram_url` | string or null | Optional Instagram profile URL; only an absolute `https://` URL is accepted. |
+| `is_active` | boolean | Defaults to `true`. An inactive section is hidden from the storefront; its page returns not found. |
+
+A section has **no WhatsApp number**: the store has one WhatsApp number, resolved through
+the public store profile (`catalog.storefront-catalog`).
+
+**Categories and products:**
+
+- Every category requires a section of the same store, and the section must be active
+  when the category is created or its section is assigned.
+- A category may move between active sections of the same store. Its products follow it
+  to the new section; their history in orders is unaffected.
+- A product never stores or edits a section. Its section is always derived from
+  `product.category.section`, so moving a category changes the section of all its
+  products without editing any product.
+- Deactivating a section leaves its categories and products in place; they simply become
+  publicly invisible. Staff still see them with the inactive section flag.
+- A section is **publicly visible** only when it is active and has at least one publicly
+  visible product (as defined in `catalog.published`). An inactive or empty section is
+  absent from the public sections list and its section page returns not found.
+
+## catalog.storefront-catalog
+
+**Owner:** #395 (Phase 7 storefront catalog)
+
+The public catalog payloads and endpoints the storefront reads. Every endpoint is under
+`/api/v1/catalog/`, is public (`AllowAny`), and is store-scoped through the `X-Store`
+header (ADR-0016): a missing, invalid or unknown store returns the standard `400` store
+problem details, and every query filters by `request.store` so another store's sections,
+categories, collections or products never appear. A missing or other-store
+resource returns `404` with code `not_found`.
+
+**Visibility:**
+
+- A **publicly visible product** is published, active, in an active category, in an
+  active section, and has at least one active variant (`catalog.published`).
+- A **publicly visible section** is active and has at least one publicly visible product.
+- A public collection is visible as already defined; on a section page only active
+  collections with at least one publicly visible product of that section are shown.
+
+**Section brand payload.** The public brand data of a section is:
+
+```json
+{
+  "name": "Kawaii",
+  "slug": "kawaii",
+  "description": "Stationery, stickers and notebooks.",
+  "logo_url": "https://media.example.com/brands/kawaii.png",
+  "brand_colors": {"primary": "#ff8fb1", "accent": "#fff0f5"},
+  "tiktok_url": "https://www.tiktok.com/@kawaii",
+  "instagram_url": "https://www.instagram.com/kawaii"
+}
+```
+
+The public payload omits `is_active` because only active sections are public; the staff
+payload carries it (`catalog.staff-products`). `logo_url`, `tiktok_url` and
+`instagram_url` are absolute `https://` URLs or `null`.
+
+**Endpoints:**
+
+- `GET /api/v1/catalog/store/` — the store profile: `{name, slug, whatsapp_number}`.
+  `name` and `slug` are the store's own data. `whatsapp_number` is the **resolved**
+  WhatsApp number: `Store.whatsapp_number` when set, otherwise the shared
+  `LABEL_WHATSAPP_NUMBER` setting, normalized to digits with country code; it is `null`
+  when neither is configured. It has no section-level override.
+- `GET /api/v1/catalog/sections/` — the store's publicly visible sections in name order
+  (unpaginated), each with the section brand data above.
+- `GET /api/v1/catalog/sections/<slug>/` — one publicly visible section. An unknown,
+  other-store, inactive or empty section returns `404` `not_found`. The payload is the
+  section brand data plus `collections` only:
+  - `collections`: the store's active collections that contain at least one publicly
+    visible product whose category belongs to this section, in name order, each as
+    `{name, slug, description}`. A collection may cross sections, but it is listed here
+    only when it has a publicly visible product of this section.
+  It has no `products` list: the section page reads its products from the paginated
+  `GET /api/v1/catalog/products/?section=<slug>` (newest first), so a large section is
+  never returned unpaginated.
+- `GET /api/v1/catalog/products/?section=<slug>` — the products list gains a `section`
+  query filter on the derived category section slug. It combines with `category`,
+  `search` and `collection` using AND; an unknown or inactive section yields an empty
+  page. Ordering is the collection's curated order when `collection` is given and newest
+  first otherwise. The section page calls it without `collection`.
+- `GET /api/v1/catalog/products/` and `GET /api/v1/catalog/products/<slug>/` — every
+  public product summary and product detail now carries a `section` summary
+  `{"name": "<section name>", "slug": "<section slug>"}` derived from its category. The
+  product summary in the public variant lookup carries the same `section` summary.
+- `GET /api/v1/catalog/categories/` — remains the store's active categories in name
+  order, now restricted to categories whose section is active.
+
 ## catalog.definition-file
 
 **Owner:** #252 (Phase 6a `load_catalog_schema`)
 
 A store's **catalog definition** is one versioned JSON file per store (GLOSSARY.md,
-ADR-0024). It lists the store's suppliers and categories before its catalog rows are
-imported, and it may evolve while the catalog is being finished.
+ADR-0024). It lists the store's sections, suppliers and categories before its catalog
+rows are imported, and it may evolve while the catalog is being finished.
 
 ```json
 {
   "version": 1,
-  "store": "home",
+  "store": "chirgo",
+  "sections": [
+    {
+      "slug": "abrigadita",
+      "name": "Abrigadita",
+      "description": "Home and blankets.",
+      "logo_url": null,
+      "brand_colors": {"primary": "#8b5e3c", "accent": "#f4e1c1"},
+      "tiktok_url": "https://www.tiktok.com/@abrigadita",
+      "instagram_url": "https://www.instagram.com/abrigadita"
+    }
+  ],
   "suppliers": ["Beka", "Por definir"],
   "categories": [
     {
       "slug": "frazada",
       "name": "Frazada",
+      "section": "abrigadita",
       "sku_code": "FRZ",
       "shape": "rectangle",
       "label_format": "standard_2x1",
@@ -54,11 +183,37 @@ imported, and it may evolve while the catalog is being finished.
 |---|---|---|
 | `version` | no, defaults to `1` | Format version. Only `1` is accepted; another number is rejected as unsupported. |
 | `store` | no | Store slug the file belongs to. When present it must equal `--store`, so a file cannot be loaded into another store by mistake. |
+| `sections` | yes | List of sections of the store. Every category must reference one of these sections. The list may be empty only when `categories` is empty. |
 | `suppliers` | yes | List of suppliers. |
 | `categories` | yes | List of categories. |
 
 Unknown top-level keys are ignored, so an evolving file can carry comments-like metadata
-without breaking the command. The lists may be empty.
+without breaking the command. Two entries that normalize to the same section slug reject
+the whole file before anything is written.
+
+**Sections**
+
+- Each entry is an object describing one section of the store (`catalog.sections`).
+- A section slug is normalized the same way as `Section.slug`; two entries that normalize
+  to the same slug reject the whole file. A slug that normalizes to `p` (the reserved
+  product-route segment, ignoring case) is rejected.
+- Unknown section keys are ignored.
+- `logo_url`, `tiktok_url` and `instagram_url` accept only absolute `https://` URLs (or
+  `null`). Any other scheme such as `javascript:` or `http:`, or a relative URL, rejects
+  the whole definition file before anything is written.
+
+| Key | Required | Meaning |
+|---|---|---|
+| `slug` | yes | Identity of the section in its store; normalized slug, never `p`. |
+| `name` | yes | Non-empty display name. |
+| `description` | no, defaults to `""` | Text description. |
+| `logo_url` | no, defaults to `null` | Optional logo image URL, or `null`; when set, only an absolute `https://` URL. |
+| `brand_colors` | no, defaults to `{}` | Brand colors as data: a JSON object mapping color-role tokens to lowercase six-digit hex colors (`#rrggbb`). No color is hardcoded. |
+| `tiktok_url` | no, defaults to `null` | Optional TikTok URL, or `null`; when set, only an absolute `https://` URL. |
+| `instagram_url` | no, defaults to `null` | Optional Instagram URL, or `null`; when set, only an absolute `https://` URL. |
+| `is_active` | no, defaults to `true` | Active flag. A section omitted from the file is never deactivated by a load; a listed section updates its flag from the file. |
+
+A section entry never carries a WhatsApp number; WhatsApp is store-wide.
 
 **Suppliers**
 
@@ -77,6 +232,7 @@ without breaking the command. The lists may be empty.
 |---|---|---|
 | `slug` | yes | Identity of the category in its store; normalized the same way as `Category.slug`. Two entries that normalize to the same slug are rejected. |
 | `name` | yes | Display name. |
+| `section` | yes | Slug of the active section the category belongs to, matching a section declared in this file's `sections` list (normalized the same way). An unknown section reference or an inactive target rejects the whole file before anything is written. |
 | `sku_code` | yes | Uppercased SKU prefix. A used code cannot change (see below). |
 | `shape` | no, defaults to `rectangle` | `rectangle` or `contour` (`Category.Shape`). |
 | `label_format` | no, defaults to `standard_2x1` | `standard_2x1` or `keychain_tag`; the size of a piece's product label. A pack always uses `standard_2x1`. |
@@ -93,6 +249,7 @@ and `MIX` values:
 {
   "slug": "llavero-demon-slayer",
   "name": "Llavero Demon Slayer",
+  "section": "charmy",
   "sku_code": "LDS",
   "shape": "contour",
   "label_format": "keychain_tag",
@@ -180,11 +337,21 @@ active for in-person sales.
 
 - `Product.is_published` defaults to `false`. A new product is active for the
   shop but hidden from the public catalog.
-- Public product queries (list, detail, search and collections) include a product
-  only when it is published, active, and its category is active; its variants
-  also filter on active. The public variant lookup does not require publication.
-- Staff catalog endpoints show published and unpublished products, and the staff
-  product payload carries `is_published`.
+- Public product queries (list, detail, search, collections and section pages) include a
+  product only when it is published, active, its category is active, its category's
+  section is active (`catalog.sections`), and it has at least one active variant; its
+  variants also filter on active. The public variant lookup does not require publication
+  and does not require the category's section to be active: it requires the product, its
+  category and the variant to be active. Deactivating a section only hides it from the
+  online storefront; section state never decides whether a label is valid, so its
+  physical pieces keep selling in person and the label still resolves.
+- A section is publicly visible only when it is active and has at least one publicly
+  visible product. An inactive or empty section is hidden from the public catalog and its
+  section page returns not found. Public categories are the active categories of active
+  sections.
+- Staff catalog endpoints show published and unpublished products, including products in
+  inactive sections, and the staff product payload carries `is_published` and the derived
+  `section` summary.
 - The label redirects, the in-person flow and the Phase 5c checkout use `active`,
   not `published`: a piece can be in the shop before its product is published
   online.
@@ -218,24 +385,34 @@ load_catalog_schema --store <slug> --file <catalog-definition.json> [--dry-run]
 ```
 
 - Requires an existing active store; an unknown or inactive slug fails with `CommandError`.
-- Reads a `catalog.definition-file`, validates its JSON shape and every category schema,
-  then applies the whole file in one transaction.
-- **Identity and upsert:** suppliers by exact `name`, categories by normalized `slug`.
-  Existing rows get the file's name, `sku_code`, shape, label format and schemas. Rows missing
-  from the file are left untouched, never deleted or deactivated, so the command converges on
-  re-run and is safe while the file evolves.
+- Reads a `catalog.definition-file`, validates its JSON shape, sections and every category
+  schema, then applies the whole file in one transaction.
+- **Identity and upsert:** sections by normalized `slug`, suppliers by exact `name`, and
+  categories by normalized `slug`. Existing sections get the file's name, description,
+  `logo_url`, `brand_colors`, `tiktok_url`, `instagram_url` and `is_active`; new sections
+  default to active. Existing categories get the file's name, `section`, `sku_code`,
+  shape, label format and schemas. Rows missing from the file are left untouched, never
+  deleted or deactivated, so the command converges on re-run and is safe while the file
+  evolves.
+- **Section references:** every category's `section` must name a section declared in the
+  file's `sections` list, normalized the same way, and that section must be active in the
+  resulting state. Duplicate section slugs, unknown section references and an inactive
+  target section reject the whole file before anything is written.
 - **Never change a used `sku_code`:** the model rejects a change when any variant was
   generated from it, and the command turns that into a clear `CommandError`. Before the
   first variant it may change, which is what lets a schema be fixed while the catalog is
   being finished.
-- **Validate first, write once:** an invalid file, schema, duplicate slug/supplier, or a
-  change that would invalidate an existing product or variant rejects the whole load with
-  `CommandError`; nothing is written, including the placeholder supplier.
-- **Diff report:** prints category/supplier create, update and unchanged counts plus, for
-  each category, its created values or the exact `field: old -> new` changes.
+- **Validate first, write once:** an invalid file, schema, duplicate slug/supplier, a
+  section URL that is not an absolute `https://` URL, an unknown or inactive category
+  section, or a change that would invalidate an existing product or variant rejects the
+  whole load with `CommandError`; nothing is written, including the placeholder supplier
+  and sections.
+- **Diff report:** prints section, category and supplier create, update and unchanged
+  counts plus, for each section and category, its created values or the exact
+  `field: old -> new` changes (including a category's `section` change when it moves).
 - **`--dry-run`:** prints the same diff and writes nothing, including no placeholder
-  supplier, no category and no supplier. It still runs every validation, so a used
-  `sku_code` change is refused in a dry run too.
+  supplier, no section, no category and no supplier. It still runs every validation, so a
+  used `sku_code` change or an invalid section reference is refused in a dry run too.
 
 ## catalog.import-manifest
 
@@ -292,20 +469,25 @@ verify_catalog_import --manifest <catalog-manifest.json> [--json] [--ignore-extr
 - **Source of truth:** the manifest stores, their `catalog.definition-file` and their rows
   CSV, parsed with the same rules as `load_catalog_schema` and `import_catalog`. Images
   are excluded because photos are taken in production.
-- **Compared:** each manifest store exists and has the expected `is_active`; categories
-  exist with the same name, `sku_code`, shape, label format and schemas; suppliers exist and
-  are active;
+- **Compared:** each manifest store exists and has the expected `is_active`; sections
+  exist with the same name, description, `logo_url`, `brand_colors`, `tiktok_url`,
+  `instagram_url` and `is_active` as their definition; categories exist with the same
+  name, `sku_code`, shape, label format, schemas and section assignment (the section's
+  slug); suppliers exist and are active;
   designs, products and variants derived from the rows exist and are active, with the
   same `option_values`, `price`, `compare_at_price`, `cost`, dimensions, product
   attributes and description. Each variant's SKU is rebuilt from its category, its
   design number and its options.
-- **Mismatch classes:** missing, unexpected and changed rows in every compared entity;
-  invalid CSV rows; duplicate SKUs generated by the sheets; and an expected SKU already
-  stored on a variant of another product (a collision).
-- **`--ignore-extra`:** leaves out mismatches where the database has a category, supplier,
-  design, product or variant that the sheets do not list, so the command can be re-run
-  after Phase 4c adds products. Missing, changed, invalid, duplicate and collision
+- **Mismatch classes:** missing, unexpected and changed rows in every compared entity
+  (including a category's changed `section`); invalid CSV rows; duplicate SKUs generated
+  by the sheets; and an expected SKU already stored on a variant of another product (a
+  collision).
+- **`--ignore-extra`:** leaves out mismatches where the database has a section, category,
+  supplier, design, product or variant that the sheets do not list, so the command can be
+  re-run after Phase 4c adds products. Missing, changed, invalid, duplicate and collision
   mismatches still fail.
+- **Manifest format:** unchanged; `catalog.import-manifest` is the same manifest that
+  points each store at its definition and rows CSV.
 - **Exit status:** zero when there is no mismatch; otherwise it prints every mismatch and
   exits nonzero with a `CommandError`.
 - **`--json`:** prints a deterministic JSON object instead of the human report:
@@ -320,13 +502,20 @@ verify_catalog_import --manifest <catalog-manifest.json> [--json] [--ignore-extr
 Staff create and edit products from Quetzal through store-scoped endpoints guarded by
 `catalog.manage` (through the Authorizer). Every call requires the `X-Store` header.
 
+- `GET /api/v1/staff/sections/` returns the store's sections (active and inactive) in
+  name order, each with the section identity fields (including `logo_url`,
+  `brand_colors`, `tiktok_url`, `instagram_url`) and `is_active`. It never returns another
+  store's sections. Listing needs `catalog.manage`.
 - `GET /api/v1/staff/categories/` returns the store's active categories with the option
-  values (including `pieces` for a `presentation`) and the attribute schema the entry
-  screen needs. It is the staff-facing counterpart of the public category list. Listing
-  needs `catalog.manage`.
-- `POST /api/v1/staff/categories/` takes `{name, sku_code, shape, label_format, options,
-  attributes}` and returns the created `StaffCategory`. Creating a category needs the
-  owner-only `catalog.manage_categories` permission through the Authorizer.
+  values (including `pieces` for a `presentation`), the attribute schema the entry
+  screen needs, and their section summary `{name, slug}`. It is the staff-facing
+  counterpart of the public category list. Listing needs `catalog.manage`.
+- `POST /api/v1/staff/categories/` takes `{name, section, sku_code, shape, label_format,
+  options, attributes}` and returns the created `StaffCategory` with its section summary.
+  Creating a category needs the owner-only `catalog.manage_categories` permission through
+  the Authorizer.
+  - `section` is the slug of an active section of the request's store. An unknown,
+    inactive or other-store section is rejected with `400` and `validation_error`.
   - `sku_code` is exactly three uppercase A–Z letters. It is unique within the store
     ignoring case, and the check counts inactive categories too: a deactivated category may
     have labels printed with that prefix, so the prefix is never reused. A duplicate returns
@@ -338,6 +527,15 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
     piece, size dimensions, `MIX` in at most one non-presentation option), the attribute
     schema, and the SKU overlap with the store's other categories. A rejected schema returns
     `400` with `validation_error`.
+- `PATCH /api/v1/staff/categories/{id}/` edits a category of the request's store and
+  returns the updated `StaffCategory`. It edits only `name` and `section`: any other field
+  in the body (`sku_code`, `shape`, `label_format`, `options`, `attributes`, `slug`)
+  returns `400` with code `validation_error`. It can move the category to another active
+  section of the same store by setting `section` to that section's slug; its products
+  follow the category to the new section because a product's section is derived, never
+  stored or edited on the product. An unknown, inactive or other-store section returns
+  `400` `validation_error`; a category of another store returns `404` `not_found`. Editing
+  a category needs the owner-only `catalog.manage_categories` permission.
 - `GET /api/v1/staff/suppliers/` returns the store's active suppliers as `id` and `name`
   in name order, for the entry screen's supplier selector. It never returns another
   store's suppliers.
@@ -357,10 +555,16 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
   rejected with `400` and nothing is saved. Without a supplier the product gets or reuses
   a design for the placeholder supplier "Por definir" named after the product, so a staff
   member never types a SKU and may leave the supplier as "Por definir".
+- `GET /api/v1/staff/products/` and `GET /api/v1/staff/products/{id}/` carry the
+  product's derived `section` summary `{name, slug}` from its category (also on the
+  staff product detail returned by every write). The staff product list accepts a
+  `section=<slug>` filter matching the derived section slug within the request's store;
+  it combines with the existing filters and never returns another store's products.
 - `PATCH /api/v1/staff/products/{id}/` edits the name, description, attributes, active
   flag, published flag and each variant's `price`, `compare_at_price` and `cost`. The
-  store, the category, the design and the SKU never change, and option values are not
-  editable.
+  store, the category, the design, the derived section and the SKU never change, and
+  option values are not editable. A product never stores or accepts a section; moving
+  its category to another section moves it automatically.
 - `POST /api/v1/staff/products/{id}/variants/` adds a variant later with its option
   values, price and optional costs; it generates the SKU the same way.
 - `POST /api/v1/staff/products/{id}/variants/{variant_id}/deactivate/` sets
