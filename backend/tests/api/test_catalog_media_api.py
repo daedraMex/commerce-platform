@@ -13,6 +13,7 @@ from apps.catalog.models import (
     Supplier,
 )
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -41,6 +42,7 @@ def make_store(slug):
 def make_category(store):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name="Frazada",
         slug=f"frazada-{Category.objects.count()}",
         sku_code="FRZ",

@@ -22,6 +22,7 @@ from apps.printing.infrastructure.models import PrintAgentToken
 from apps.printing.infrastructure.models import PrintJob as PrintJobRow
 from apps.stores.models import Store
 from config.dependencies import get_agent_token_repository, get_print_job_repository
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -44,6 +45,7 @@ def make_store(slug="home", name="Home"):
 def make_variant(store, *, sku="LLA-00001-PZA", option_values=None):
     category = Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name="Llavero",
         slug="llavero",
         sku_code="LLA",

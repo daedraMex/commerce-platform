@@ -32,6 +32,7 @@ from apps.shared.domain.exceptions import NotFoundError
 from apps.shared.domain.store import StoreReference
 from apps.stores.models import Store
 from tests.images import image_bytes
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -93,6 +94,7 @@ def make_product(store, *, with_size=False):
         ]
     category = Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name="Frazada",
         slug=f"frazada-{Category.objects.count()}",
         sku_code="FRZ",

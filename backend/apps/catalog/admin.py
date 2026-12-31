@@ -21,6 +21,7 @@ from apps.catalog.models import (
     Product,
     ProductMedia,
     ProductVariant,
+    Section,
     Supplier,
 )
 from apps.catalog.rules import (
@@ -74,10 +75,43 @@ class DesignAdmin(NoDeleteAdmin):
         return obj.formatted_number if obj is not None else "Assigned on save"
 
 
+@admin.register(Section)
+class SectionAdmin(NoDeleteAdmin):
+    list_display = ("name", "store", "slug", "is_active")
+    list_filter = ("store", "is_active")
+    search_fields = ("name", "slug")
+    ordering = ("store", "name")
+    fields = (
+        "store",
+        "name",
+        "slug",
+        "description",
+        "logo_url",
+        "brand_colors",
+        "tiktok_url",
+        "instagram_url",
+        "is_active",
+    )
+
+    def get_readonly_fields(self, request, obj=None):
+        if obj is not None:
+            return ("store", "slug")
+        return ()
+
+
 @admin.register(Category)
 class CategoryAdmin(NoDeleteAdmin):
-    list_display = ("name", "store", "slug", "sku_code", "shape", "label_format", "is_active")
-    list_filter = ("store", "shape", "label_format", "is_active")
+    list_display = (
+        "name",
+        "store",
+        "section",
+        "slug",
+        "sku_code",
+        "shape",
+        "label_format",
+        "is_active",
+    )
+    list_filter = ("store", "section", "shape", "label_format", "is_active")
     search_fields = ("name", "slug", "sku_code")
     ordering = ("store", "name")
 

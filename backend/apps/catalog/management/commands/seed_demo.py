@@ -12,7 +12,7 @@ from apps.catalog.management.support import (
     import_catalog_from_csv,
     resolve_operator,
 )
-from apps.catalog.models import Category, Supplier
+from apps.catalog.models import Category, Section, Supplier
 
 DEMO_CSV_PATH = Path(__file__).with_name("demo_catalog.csv")
 DEMO_SUPPLIER_NAME = "Paper Lantern Studio"
@@ -66,11 +66,24 @@ class Command(BaseCommand):
         store = get_active_store(options["store"])
 
         with transaction.atomic():
+            _ensure_demo_section(store)
             _ensure_demo_categories_and_supplier(store)
             report = import_catalog_from_csv(store, operator, DEMO_CSV_PATH)
             self.stdout.write(report.render())
             if report.rejected:
                 raise CommandError(f"{report.rejected} row(s) rejected.")
+
+
+def _ensure_demo_section(store):
+    section, created = Section.objects.get_or_create(
+        store=store,
+        slug="demo",
+        defaults={"name": "Demo", "is_active": True},
+    )
+    if not created and not section.is_active:
+        section.is_active = True
+        section.save()
+    return section
 
 
 def _ensure_demo_categories_and_supplier(store):
@@ -83,8 +96,10 @@ def _ensure_demo_category(store, definition):
     if Category.objects.filter(store=store, slug=definition["slug"]).exists():
         return
 
+    section = Section.objects.get(store=store, slug="demo")
     category = Category(
         store=store,
+        section=section,
         name=definition["name"],
         slug=definition["slug"],
         sku_code=definition["sku_code"],

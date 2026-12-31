@@ -76,6 +76,17 @@ class CategorySummarySerializer(serializers.Serializer):
     slug = serializers.CharField()
 
 
+class StaffSectionSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    slug = serializers.CharField()
+    description = serializers.CharField()
+    logo_url = serializers.CharField(allow_null=True)
+    brand_colors = serializers.DictField()
+    tiktok_url = serializers.CharField(allow_null=True)
+    instagram_url = serializers.CharField(allow_null=True)
+    is_active = serializers.BooleanField()
+
+
 class StaffSupplierSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -181,6 +192,7 @@ class StaffProductSerializer(serializers.Serializer):
     name = serializers.CharField()
     slug = serializers.CharField()
     category = CategorySummarySerializer()
+    section = CategorySummarySerializer(source="category.section", read_only=True)
     is_active = serializers.BooleanField()
     is_published = serializers.BooleanField()
     needs_main_image = serializers.SerializerMethodField()
@@ -289,12 +301,14 @@ class StaffCategorySerializer(serializers.Serializer):
     slug = serializers.CharField()
     sku_code = serializers.CharField()
     shape = serializers.CharField()
+    section = CategorySummarySerializer()
     options = StaffOptionSerializer(source="option_schema", many=True)
     attributes = StaffAttributeDefinitionSerializer(source="attribute_schema", many=True)
 
 
 class StaffCategoryCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)
+    section = serializers.CharField(max_length=100)
     sku_code = serializers.RegexField(
         regex=r"^[A-Z]{3}$",
         error_messages={
@@ -305,6 +319,20 @@ class StaffCategoryCreateSerializer(serializers.Serializer):
     label_format = serializers.ChoiceField(choices=Category.LabelFormat.choices)
     options = StaffOptionSerializer(many=True, required=False, default=list)
     attributes = StaffAttributeDefinitionSerializer(many=True, required=False, default=list)
+
+
+class StaffCategoryUpdateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200, required=False)
+    section = serializers.CharField(max_length=100, required=False)
+
+    def to_internal_value(self, data):
+        if hasattr(data, "keys"):
+            unknown = sorted(set(data.keys()) - {"name", "section"})
+            if unknown:
+                raise serializers.ValidationError(
+                    {key: ["This field cannot be edited."] for key in unknown}
+                )
+        return super().to_internal_value(data)
 
 
 class StaffVariantInputSerializer(serializers.Serializer):

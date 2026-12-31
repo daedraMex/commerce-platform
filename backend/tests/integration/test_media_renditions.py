@@ -20,6 +20,7 @@ from apps.catalog.models import (
 )
 from apps.stores.models import Store
 from tests.images import image_bytes
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -66,6 +67,7 @@ def make_product(store):
     )
     category = Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name="Frazada",
         slug="frazada",
         sku_code="FRZ",

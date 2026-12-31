@@ -43,6 +43,7 @@ export type CategoryAttributeDraft = {
 
 export type CategoryDraft = {
   name: string;
+  section: string;
   skuCode: string;
   shape: ShapeEnum;
   labelFormat: LabelFormatEnum;
@@ -52,6 +53,7 @@ export type CategoryDraft = {
 
 export type CategoryIssueCode =
   | "nameRequired"
+  | "sectionRequired"
   | "skuCodeInvalid"
   | "optionCodeRequired"
   | "optionLabelRequired"
@@ -143,6 +145,7 @@ export function newAttributeDraft(
 export function emptyCategoryDraft(): CategoryDraft {
   return {
     name: "",
+    section: "",
     skuCode: "",
     shape: "rectangle",
     labelFormat: "standard_2x1",
@@ -199,6 +202,9 @@ export function validateCategoryDraft(draft: CategoryDraft): CategoryIssue[] {
 
   if (draft.name.trim().length === 0) {
     issues.push({ code: "nameRequired" });
+  }
+  if (draft.section.trim().length === 0) {
+    issues.push({ code: "sectionRequired" });
   }
   if (!/^[A-Z]{3}$/.test(draft.skuCode.trim().toUpperCase())) {
     issues.push({ code: "skuCodeInvalid" });
@@ -408,6 +414,7 @@ export function toCategoryCreatePayload(
 
   return {
     name: draft.name.trim(),
+    section: draft.section.trim(),
     sku_code: draft.skuCode.trim().toUpperCase(),
     shape: draft.shape,
     label_format: draft.labelFormat,

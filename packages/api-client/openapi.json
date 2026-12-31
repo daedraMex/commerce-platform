@@ -456,6 +456,19 @@
         ],
         "type": "object"
       },
+      "PatchedStaffCategoryUpdate": {
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "section": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PatchedStaffProductUpdate": {
         "properties": {
           "attributes": {
@@ -1106,6 +1119,9 @@
             },
             "type": "array"
           },
+          "section": {
+            "$ref": "#/components/schemas/CategorySummary"
+          },
           "shape": {
             "type": "string"
           },
@@ -1120,6 +1136,7 @@
           "attributes",
           "name",
           "options",
+          "section",
           "shape",
           "sku_code",
           "slug"
@@ -1147,6 +1164,10 @@
             },
             "type": "array"
           },
+          "section": {
+            "maxLength": 100,
+            "type": "string"
+          },
           "shape": {
             "$ref": "#/components/schemas/ShapeEnum"
           },
@@ -1158,6 +1179,7 @@
         "required": [
           "label_format",
           "name",
+          "section",
           "shape",
           "sku_code"
         ],
@@ -1243,6 +1265,14 @@
             "readOnly": true,
             "type": "boolean"
           },
+          "section": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CategorySummary"
+              }
+            ],
+            "readOnly": true
+          },
           "slug": {
             "type": "string"
           }
@@ -1255,6 +1285,7 @@
           "main_image",
           "name",
           "needs_main_image",
+          "section",
           "slug"
         ],
         "type": "object"
@@ -1333,6 +1364,14 @@
             "readOnly": true,
             "type": "boolean"
           },
+          "section": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CategorySummary"
+              }
+            ],
+            "readOnly": true
+          },
           "slug": {
             "type": "string"
           },
@@ -1362,6 +1401,7 @@
           "main_image",
           "name",
           "needs_main_image",
+          "section",
           "slug",
           "supplier",
           "variants"
@@ -1384,6 +1424,49 @@
         },
         "required": [
           "product_ids"
+        ],
+        "type": "object"
+      },
+      "StaffSection": {
+        "properties": {
+          "brand_colors": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "description": {
+            "type": "string"
+          },
+          "instagram_url": {
+            "nullable": true,
+            "type": "string"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "logo_url": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "tiktok_url": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand_colors",
+          "description",
+          "instagram_url",
+          "is_active",
+          "logo_url",
+          "name",
+          "slug",
+          "tiktok_url"
         ],
         "type": "object"
       },
@@ -3386,6 +3469,10 @@
                               ]
                             }
                           ],
+                          "section": {
+                            "name": "Charmy",
+                            "slug": "charmy"
+                          },
                           "shape": "contour",
                           "sku_code": "LDS",
                           "slug": "llavero-demon-slayer"
@@ -3594,6 +3681,10 @@
                           ]
                         }
                       ],
+                      "section": {
+                        "name": "Charmy",
+                        "slug": "charmy"
+                      },
                       "shape": "contour",
                       "sku_code": "LDS",
                       "slug": "llavero-demon-slayer"
@@ -3732,6 +3823,274 @@
               }
             },
             "description": "You do not have permission to manage categories."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          }
+        ],
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/staff/categories/{id}/": {
+      "patch": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_staff_categories_partial_update",
+        "parameters": [
+          {
+            "description": "Slug of the store the request is scoped to, such as home.",
+            "in": "header",
+            "name": "X-Store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedStaffCategoryUpdate"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedStaffCategoryUpdate"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchedStaffCategoryUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "KeychainCategory": {
+                    "summary": "Keychain category",
+                    "value": {
+                      "attributes": [
+                        {
+                          "choices": [],
+                          "code": "material",
+                          "label": "Material",
+                          "required": true,
+                          "type": "text"
+                        }
+                      ],
+                      "name": "Llavero Demon Slayer",
+                      "options": [
+                        {
+                          "code": "presentation",
+                          "label": "Presentation",
+                          "values": [
+                            {
+                              "code": "PZA",
+                              "label": "Piece",
+                              "pieces": 1
+                            },
+                            {
+                              "code": "MDC",
+                              "label": "Half dozen",
+                              "pieces": 6
+                            }
+                          ]
+                        },
+                        {
+                          "code": "character",
+                          "label": "Character",
+                          "values": [
+                            {
+                              "code": "TANJIRO",
+                              "label": "Tanjiro"
+                            },
+                            {
+                              "code": "MIX",
+                              "label": "Assorted"
+                            }
+                          ]
+                        }
+                      ],
+                      "section": {
+                        "name": "Charmy",
+                        "slug": "charmy"
+                      },
+                      "shape": "contour",
+                      "sku_code": "LDS",
+                      "slug": "llavero-demon-slayer"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/StaffCategory"
+                }
+              }
+            },
+            "description": "The edited category with its section summary."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "CategoryNameTaken": {
+                    "summary": "category_name_taken",
+                    "value": {
+                      "code": "category_name_taken",
+                      "detail": "A category with this name or slug already exists in this store.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "CategorySkuCodeTaken": {
+                    "summary": "category_sku_code_taken",
+                    "value": {
+                      "code": "category_sku_code_taken",
+                      "detail": "Another category of this store already uses this SKU code.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "ValidationError": {
+                    "summary": "validation_error",
+                    "value": {
+                      "code": "validation_error",
+                      "detail": "Validation failed.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header. Validation failed. Another category of this store already uses this SKU code. A category with this name or slug already exists in this store."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotAuthenticated": {
+                    "summary": "not_authenticated",
+                    "value": {
+                      "code": "not_authenticated",
+                      "detail": "Authentication credentials were not provided.",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  },
+                  "TokenInvalid": {
+                    "summary": "token_invalid",
+                    "value": {
+                      "code": "token_invalid",
+                      "detail": "Given token not valid for any token type",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication credentials were not provided. Given token not valid for any token type"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "PermissionDenied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "code": "permission_denied",
+                      "detail": "You do not have permission to manage categories.",
+                      "status": 403,
+                      "title": "Forbidden",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "You do not have permission to manage categories."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotFound": {
+                    "summary": "not_found",
+                    "value": {
+                      "code": "not_found",
+                      "detail": "No category matches this id in this store.",
+                      "status": 404,
+                      "title": "Not Found",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No category matches this id in this store."
           }
         },
         "security": [
@@ -6048,6 +6407,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "Only products whose category belongs to the section with this slug.",
+            "in": "query",
+            "name": "section",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6083,6 +6450,10 @@
                           },
                           "name": "Frazada Térmica",
                           "needs_main_image": false,
+                          "section": {
+                            "name": "Abrigadita",
+                            "slug": "abrigadita"
+                          },
                           "slug": "frazada-termica"
                         }
                       ]
@@ -6246,6 +6617,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "Only products whose category belongs to the section with this slug.",
+            "in": "query",
+            "name": "section",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -6305,6 +6684,10 @@
                       },
                       "name": "Frazada Térmica",
                       "needs_main_image": false,
+                      "section": {
+                        "name": "Abrigadita",
+                        "slug": "abrigadita"
+                      },
                       "slug": "frazada-termica",
                       "variants": [
                         {
@@ -6545,6 +6928,10 @@
                         },
                         "name": "Frazada Térmica",
                         "needs_main_image": false,
+                        "section": {
+                          "name": "Abrigadita",
+                          "slug": "abrigadita"
+                        },
                         "slug": "frazada-termica"
                       }
                     ]
@@ -6767,6 +7154,10 @@
                       },
                       "name": "Frazada Térmica",
                       "needs_main_image": false,
+                      "section": {
+                        "name": "Abrigadita",
+                        "slug": "abrigadita"
+                      },
                       "slug": "frazada-termica",
                       "variants": [
                         {
@@ -7040,6 +7431,10 @@
                       },
                       "name": "Frazada Térmica",
                       "needs_main_image": false,
+                      "section": {
+                        "name": "Abrigadita",
+                        "slug": "abrigadita"
+                      },
                       "slug": "frazada-termica",
                       "variants": [
                         {
@@ -7683,6 +8078,10 @@
                       },
                       "name": "Frazada Térmica",
                       "needs_main_image": false,
+                      "section": {
+                        "name": "Abrigadita",
+                        "slug": "abrigadita"
+                      },
                       "slug": "frazada-termica",
                       "variants": [
                         {
@@ -7940,6 +8339,10 @@
                       },
                       "name": "Frazada Térmica",
                       "needs_main_image": false,
+                      "section": {
+                        "name": "Abrigadita",
+                        "slug": "abrigadita"
+                      },
                       "slug": "frazada-termica",
                       "variants": [
                         {
@@ -8126,6 +8529,163 @@
               }
             },
             "description": "No product or variant matches this id in this store."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          }
+        ],
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/staff/sections/": {
+      "get": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_staff_sections_list",
+        "parameters": [
+          {
+            "description": "Slug of the store the request is scoped to, such as home.",
+            "in": "header",
+            "name": "X-Store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "ChirgoSections": {
+                    "summary": "Chirgo sections",
+                    "value": [
+                      [
+                        {
+                          "brand_colors": {
+                            "primary": "#ff8fb1"
+                          },
+                          "description": "Stationery, stickers and notebooks.",
+                          "instagram_url": "https://www.instagram.com/kawaii",
+                          "is_active": true,
+                          "logo_url": "https://media.example.com/brands/kawaii.png",
+                          "name": "Kawaii",
+                          "slug": "kawaii",
+                          "tiktok_url": "https://www.tiktok.com/@kawaii"
+                        }
+                      ]
+                    ]
+                  }
+                },
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffSection"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The store's sections, active and inactive, in name order."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header."
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotAuthenticated": {
+                    "summary": "not_authenticated",
+                    "value": {
+                      "code": "not_authenticated",
+                      "detail": "Authentication credentials were not provided.",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  },
+                  "TokenInvalid": {
+                    "summary": "token_invalid",
+                    "value": {
+                      "code": "token_invalid",
+                      "detail": "Given token not valid for any token type",
+                      "status": 401,
+                      "title": "Unauthorized",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Authentication credentials were not provided. Given token not valid for any token type"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "PermissionDenied": {
+                    "summary": "permission_denied",
+                    "value": {
+                      "code": "permission_denied",
+                      "detail": "You do not have permission to manage the catalog.",
+                      "status": 403,
+                      "title": "Forbidden",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "You do not have permission to manage the catalog."
           }
         },
         "security": [

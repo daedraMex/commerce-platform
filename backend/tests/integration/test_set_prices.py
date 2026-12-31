@@ -11,6 +11,7 @@ from django.core.management import CommandError, call_command
 
 from apps.catalog.models import Category, Design, Product, ProductVariant, Supplier
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -53,6 +54,7 @@ def make_category(
 ):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=name,
         slug=slug,
         sku_code=sku_code,
@@ -547,7 +549,7 @@ def test_a_failure_partway_through_leaves_every_variant_and_log_unchanged(monkey
     assert not LogEntry.objects.exists()
 
 
-def test_two_categories_sharing_a_sku_code_are_repriced_independently():
+def test_two_categories_are_repriced_independently():
     home = make_store("home", "Home")
     make_superuser()
     figure = make_category(
@@ -561,7 +563,7 @@ def test_two_categories_sharing_a_sku_code_are_repriced_independently():
         home,
         name="Almohada rectangular",
         slug="almohada-rectangular",
-        sku_code="ALM",
+        sku_code="REC",
         option_schema=size_schema("REC-45X35"),
     )
     figure_variant = make_variant(home, figure, option_values={"size": "FIG-80"})

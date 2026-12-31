@@ -4,6 +4,7 @@ from django.db import IntegrityError, transaction
 
 from apps.catalog.models import Category, Collection, CollectionProduct, Product, Supplier
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -15,6 +16,7 @@ def make_store(slug):
 def make_category(store, *, name="Frazada", slug="frazada", sku_code="FRZ"):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=name,
         slug=slug,
         sku_code=sku_code,

@@ -11,6 +11,7 @@ import type {
   StaffCategoryCreate,
   StaffProduct,
   StaffProductCreate,
+  StaffSection,
   StaffProductDetail,
   StaffProductsPublish,
   StaffSupplier,
@@ -61,6 +62,46 @@ const MAIN_IMAGE: ProductImage = {
   variant: null,
 };
 
+const ABRIGADITA_SECTION = { name: "Abrigadita", slug: "abrigadita" };
+const CHARMY_SECTION = { name: "Charmy", slug: "charmy" };
+
+const STAFF_SECTIONS_BY_STORE: Record<string, StaffSection[]> = {
+  anime: [
+    {
+      name: "Abrigadita",
+      slug: "abrigadita",
+      description: "Hogar y frazadas.",
+      logo_url: null,
+      brand_colors: { primary: "#8b5e3c" },
+      tiktok_url: null,
+      instagram_url: null,
+      is_active: true,
+    },
+    {
+      name: "Charmy",
+      slug: "charmy",
+      description: "Llaveros y peluches.",
+      logo_url: null,
+      brand_colors: { primary: "#ff8fb1" },
+      tiktok_url: null,
+      instagram_url: null,
+      is_active: true,
+    },
+  ],
+  home: [
+    {
+      name: "Abrigadita",
+      slug: "abrigadita",
+      description: "Hogar y frazadas.",
+      logo_url: null,
+      brand_colors: { primary: "#8b5e3c" },
+      tiktok_url: null,
+      instagram_url: null,
+      is_active: true,
+    },
+  ],
+};
+
 const AUTUMN_IMAGE: ProductImage = {
   ...MAIN_IMAGE,
   alt_text: "Frazada de otoño en tonos tierra",
@@ -103,6 +144,7 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Frazada Térmica",
     slug: "frazada-termica",
     category: { name: "Frazada", slug: "frazada" },
+    section: ABRIGADITA_SECTION,
     is_active: true,
     is_published: true,
     needs_main_image: false,
@@ -113,6 +155,7 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Frazada Invierno",
     slug: "frazada-invierno",
     category: { name: "Frazada", slug: "frazada" },
+    section: ABRIGADITA_SECTION,
     is_active: true,
     is_published: false,
     needs_main_image: true,
@@ -123,6 +166,7 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Almohada Luna",
     slug: "almohada-luna",
     category: { name: "Almohada", slug: "almohada" },
+    section: ABRIGADITA_SECTION,
     is_active: true,
     is_published: false,
     needs_main_image: true,
@@ -133,6 +177,7 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Frazada Otoño",
     slug: "frazada-otono",
     category: { name: "Frazada", slug: "frazada" },
+    section: ABRIGADITA_SECTION,
     is_active: true,
     is_published: false,
     needs_main_image: false,
@@ -143,6 +188,7 @@ export const PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Frazada Retirada",
     slug: "frazada-retirada",
     category: { name: "Frazada", slug: "frazada" },
+    section: ABRIGADITA_SECTION,
     is_active: false,
     is_published: false,
     needs_main_image: true,
@@ -168,6 +214,7 @@ const HOME_PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Manta Hogar",
     slug: "manta-hogar",
     category: { name: "Frazada", slug: "frazada" },
+    section: ABRIGADITA_SECTION,
     is_active: true,
     is_published: false,
     needs_main_image: true,
@@ -178,6 +225,7 @@ const HOME_PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: "Cojín Nube",
     slug: "cojin-nube",
     category: { name: "Almohada", slug: "almohada" },
+    section: ABRIGADITA_SECTION,
     is_active: true,
     is_published: false,
     needs_main_image: true,
@@ -188,6 +236,7 @@ const HOME_PHOTO_PRODUCTS: MockPhotoProduct[] = [
     name: `Artículo Hogar ${index + 1}`,
     slug: `articulo-hogar-${index + 1}`,
     category: { name: "Frazada", slug: "frazada" },
+    section: ABRIGADITA_SECTION,
     is_active: true,
     is_published: false,
     needs_main_image: false,
@@ -207,6 +256,7 @@ const STAFF_CATEGORIES_BY_STORE: Record<string, StaffCategory[]> = {
       slug: "frazada",
       sku_code: "FRZ",
       shape: "rectangle",
+      section: ABRIGADITA_SECTION,
       options: [
         {
           code: "size",
@@ -233,6 +283,7 @@ const STAFF_CATEGORIES_BY_STORE: Record<string, StaffCategory[]> = {
       slug: "llavero-demon-slayer",
       sku_code: "LDS",
       shape: "contour",
+      section: CHARMY_SECTION,
       options: [
         {
           code: "presentation",
@@ -261,6 +312,7 @@ const STAFF_CATEGORIES_BY_STORE: Record<string, StaffCategory[]> = {
       slug: "frazada",
       sku_code: "FRZ",
       shape: "rectangle",
+      section: ABRIGADITA_SECTION,
       options: [
         {
           code: "size",
@@ -338,6 +390,12 @@ function staffCategoriesFor(store: string): StaffCategory[] {
     ...(STAFF_CATEGORIES_BY_STORE[store] ?? []),
     ...(staffState.createdCategories[store] ?? []),
   ];
+}
+
+function staffSectionsFor(store: string): StaffSection[] {
+  return [...(STAFF_SECTIONS_BY_STORE[store] ?? [])].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
 }
 
 function staffProductsFor(store: string): MockPhotoProduct[] {
@@ -484,6 +542,7 @@ function photoProductsPage(
   const url = new URL(request.url);
   const search = url.searchParams.get("search")?.trim() ?? "";
   const category = url.searchParams.get("category") ?? "";
+  const section = url.searchParams.get("section") ?? "";
   const needsMainImage = url.searchParams.get("needs_main_image");
   const includeInactive =
     url.searchParams.get("include_inactive") === "true";
@@ -503,6 +562,9 @@ function photoProductsPage(
   }
   if (category) {
     items = items.filter((product) => product.category.slug === category);
+  }
+  if (section) {
+    items = items.filter((product) => product.section.slug === section);
   }
   if (needsMainImage === "true") {
     items = items.filter((product) => product.needs_main_image);
@@ -1436,6 +1498,30 @@ export const handlers = [
     return HttpResponse.json(PHOTO_CATEGORIES);
   }),
 
+  http.get("*/api/v1/staff/sections/", ({ request }) => {
+    if (!authorized(request)) {
+      return problem(
+        401,
+        "not_authenticated",
+        "Authentication credentials were not provided.",
+      );
+    }
+
+    const store = request.headers.get("X-Store");
+    if (!store) {
+      return problem(
+        400,
+        "store_header_missing",
+        "The X-Store header is required.",
+      );
+    }
+    if (!STAFF_SECTIONS_BY_STORE[store]) {
+      return problem(400, "store_not_found", "No store matches this slug.");
+    }
+
+    return HttpResponse.json(staffSectionsFor(store));
+  }),
+
   http.get("*/api/v1/staff/categories/", ({ request }) => {
     if (!authorized(request)) {
       return problem(
@@ -1504,6 +1590,17 @@ export const handlers = [
     if (!name || !/^[A-Z]{3}$/.test(skuCode)) {
       return problem(400, "validation_error", "Validation failed.");
     }
+    const sectionSlug = (body.section ?? "").trim();
+    const section = staffSectionsFor(store).find(
+      (candidate) => candidate.slug === sectionSlug && candidate.is_active,
+    );
+    if (!section) {
+      return problem(
+        400,
+        "validation_error",
+        "No active section matches that slug in this store.",
+      );
+    }
 
     const categories = staffCategoriesFor(store);
     if (categories.some((item) => item.name.toLowerCase() === name.toLowerCase())) {
@@ -1531,6 +1628,7 @@ export const handlers = [
       slug: slug || `category-${categories.length + 1}`,
       sku_code: skuCode,
       shape: body.shape,
+      section: { name: section.name, slug: section.slug },
       options: body.options ?? [],
       attributes: body.attributes ?? [],
     };
@@ -1718,6 +1816,7 @@ export const handlers = [
       name: body.name,
       slug: slugBase || `product-${id}`,
       category: { name: category.name, slug: category.slug },
+      section: { name: category.section.name, slug: category.section.slug },
       is_active: true,
       is_published: false,
       needs_main_image: true,

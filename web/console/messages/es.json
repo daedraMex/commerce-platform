@@ -299,6 +299,8 @@
       "warningOptionsLocked": "No se pueden agregar opciones nuevas cuando la categoría ya tiene variantes.",
       "name": "Nombre",
       "namePlaceholder": "Nombre de la categoría",
+      "section": "Sección",
+      "sectionPlaceholder": "Elige una sección",
       "skuCode": "Prefijo SKU",
       "skuCodeHint": "Exactamente tres letras mayúsculas (A-Z).",
       "shape": "Forma",
@@ -351,6 +353,7 @@
       "saveError": "No pudimos guardar la categoría.",
       "validation": {
         "nameRequired": "Escribe el nombre de la categoría.",
+        "sectionRequired": "Elige una sección para la categoría.",
         "skuCodeInvalid": "El prefijo SKU debe tener exactamente tres letras mayúsculas A-Z.",
         "optionCodeRequired": "La opción {option} necesita un código.",
         "optionLabelRequired": "La opción {option} necesita una etiqueta.",

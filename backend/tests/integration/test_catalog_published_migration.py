@@ -7,6 +7,7 @@ from django.db.migrations.executor import MigrationExecutor
 
 from apps.catalog.models import Category, Media, Product, ProductMedia, Supplier
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -24,6 +25,7 @@ def make_store(slug):
 def make_category(store):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name="Frazada",
         sku_code="FRZ",
         shape=Category.Shape.RECTANGLE,
@@ -106,7 +108,7 @@ def test_the_migration_reverse_unpublishes_every_product():
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_the_migration_runs_from_the_previous_state_and_publishes_covered_products():
     before = ("catalog", "0009_productvariant_label_code")
-    after = ("catalog", "0010_product_is_published")
+    after = ("catalog", "0011_catalog_section")
 
     executor = MigrationExecutor(connection)
     executor.migrate([before])

@@ -7,8 +7,9 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
 
-from apps.catalog.models import Category, Design, Product, ProductVariant, Supplier
+from apps.catalog.models import Category, Design, Product, ProductVariant, Section, Supplier
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -36,11 +37,13 @@ FIELDNAMES = [
 def definition_data(*extra_categories, suppliers=("Beka", "Por definir")):
     return {
         "version": 1,
+        "sections": [{"slug": "general", "name": "General"}],
         "suppliers": list(suppliers),
         "categories": [
             {
                 "slug": "frazada",
                 "name": "Frazada",
+                "section": "general",
                 "sku_code": "FRZ",
                 "shape": "rectangle",
                 "option_schema": [
@@ -82,6 +85,7 @@ def extra_category(slug="almohada", name="Almohada", sku_code="ALM"):
     return {
         "slug": slug,
         "name": name,
+        "section": "general",
         "sku_code": sku_code,
         "shape": "rectangle",
         "option_schema": [],
@@ -263,6 +267,7 @@ def test_an_unexpected_category_is_reported_and_ignore_extra_skips_it(tmp_path):
     store, *_rest, manifest = import_home(tmp_path)
     Category.objects.create(
         store=store,
+        section=ensure_section(store),
         slug="almohada",
         name="Almohada",
         sku_code="ALM",
@@ -614,3 +619,32 @@ def test_an_invalid_manifest_fails_before_comparing(tmp_path, data, message):
         call_command("verify_catalog_import", manifest=str(manifest), stdout=StringIO())
 
     assert not Store.objects.exists()
+
+
+def test_an_unexpected_section_is_reported_and_ignore_extra_skips_it(tmp_path):
+    store, *_rest, manifest = import_home(tmp_path)
+    Section.objects.create(store=store, slug="extra", name="Extra")
+
+    output = verify_fails(manifest)
+    assert "Unexpected section 'extra'" in output
+
+    assert "Mismatches: 0" in verify_passes(manifest, ignore_extra=True)
+
+
+def test_a_changed_category_section_is_reported(tmp_path):
+    store, *_rest, manifest = import_home(tmp_path)
+    other = Section.objects.create(store=store, slug="other", name="Other")
+    Category.objects.filter(store=store, slug="frazada").update(section=other)
+
+    output = verify_fails(manifest)
+
+    assert 'Changed category \'frazada\': section is "other", expected "general"' in output
+
+
+def test_a_missing_section_is_reported(tmp_path):
+    store, *_rest, manifest = import_home(tmp_path)
+    Section.objects.filter(store=store, slug="general").update(name="Changed")
+
+    output = verify_fails(manifest)
+
+    assert 'Changed section \'general\': name is "Changed", expected "General"' in output

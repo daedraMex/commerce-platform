@@ -28,6 +28,7 @@ from tests.images import (
     png_of_declared_pixels,
 )
 from tests.integration.admin_forms import rendered_field_names, rendered_form_data
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -48,6 +49,7 @@ def make_product(store, *, name="Frazada Jack Todos", slug="frazada-jack-todos")
     )
     category = Category.objects.filter(store=store).first() or Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name="Frazada",
         slug="frazada",
         sku_code="FRZ",

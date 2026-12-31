@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 
 from apps.catalog.models import Category, Product, ProductVariant
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -48,6 +49,7 @@ def make_category(
 ):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=name,
         slug=slug,
         sku_code=sku_code,

@@ -7,6 +7,7 @@ from django.db.models import ProtectedError
 
 from apps.catalog.models import Category, Design, Supplier
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -31,6 +32,7 @@ def make_design(store, supplier, supplier_design_name):
 def make_category(store, *, name="Frazada", slug="frazada", sku_code="FRZ", option_schema=None):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=name,
         slug=slug,
         sku_code=sku_code,
@@ -190,6 +192,7 @@ def test_a_category_rejects_a_malformed_schema_when_saved():
     with pytest.raises(ValidationError):
         Category.objects.create(
             store=home,
+            section=ensure_section(home),
             name="Frazada",
             sku_code="FRZ",
             shape=Category.Shape.RECTANGLE,
@@ -262,6 +265,7 @@ def test_a_category_generates_its_slug_from_the_name():
 
     category = Category.objects.create(
         store=home,
+        section=ensure_section(home),
         name="Frazada Térmica",
         sku_code="FRZ",
         shape=Category.Shape.RECTANGLE,
@@ -295,6 +299,7 @@ def test_a_category_defaults_its_label_format_to_standard():
 
     category = Category.objects.create(
         store=home,
+        section=ensure_section(home),
         name="Llavero",
         sku_code="LDS",
         shape=Category.Shape.CONTOUR,
@@ -309,6 +314,7 @@ def test_a_category_rejects_an_unknown_label_format_when_saved():
     with pytest.raises(ValidationError):
         Category.objects.create(
             store=home,
+            section=ensure_section(home),
             name="Llavero",
             sku_code="LDS",
             shape=Category.Shape.CONTOUR,

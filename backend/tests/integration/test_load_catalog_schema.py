@@ -5,8 +5,9 @@ from io import StringIO
 import pytest
 from django.core.management import CommandError, call_command
 
-from apps.catalog.models import Category, Design, Product, ProductVariant, Supplier
+from apps.catalog.models import Category, Design, Product, ProductVariant, Section, Supplier
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -43,6 +44,7 @@ def category(slug="frazada", name="Frazada", sku_code="FRZ", **overrides):
     data = {
         "slug": slug,
         "name": name,
+        "section": "general",
         "sku_code": sku_code,
         "shape": "rectangle",
         "option_schema": size_schema("IND", "MAT"),
@@ -55,6 +57,7 @@ def category(slug="frazada", name="Frazada", sku_code="FRZ", **overrides):
 def definition(*categories, suppliers=("Beka", "Por definir"), **overrides):
     data = {
         "version": 1,
+        "sections": [{"slug": "general", "name": "General"}],
         "suppliers": list(suppliers),
         "categories": list(categories) or [category()],
     }
@@ -118,7 +121,12 @@ def test_rerunning_the_same_file_converges_without_duplicates_or_deletes(tmp_pat
     path = write_definition(tmp_path, definition())
     run_load(store="home", file=str(path))
     Category.objects.create(
-        store=home, name="Kept", slug="kept", sku_code="KPT", shape=Category.Shape.RECTANGLE
+        store=home,
+        section=ensure_section(home),
+        name="Kept",
+        slug="kept",
+        sku_code="KPT",
+        shape=Category.Shape.RECTANGLE,
     )
     Supplier.objects.create(store=home, name="Kept supplier")
 
@@ -136,7 +144,12 @@ def test_an_evolved_file_updates_rows_and_leaves_omitted_rows_alone(tmp_path):
     home = make_store()
     run_load(store="home", file=str(write_definition(tmp_path, definition())))
     Category.objects.create(
-        store=home, name="Kept", slug="kept", sku_code="KPT", shape=Category.Shape.RECTANGLE
+        store=home,
+        section=ensure_section(home),
+        name="Kept",
+        slug="kept",
+        sku_code="KPT",
+        shape=Category.Shape.RECTANGLE,
     )
     Supplier.objects.create(store=home, name="Kept supplier")
     path = write_definition(
@@ -356,6 +369,7 @@ def test_loading_a_store_never_changes_another_stores_label_format(tmp_path):
     anime = make_store("anime", "Anime")
     anime_category = Category.objects.create(
         store=anime,
+        section=ensure_section(anime),
         name="Llavero",
         slug="llavero",
         sku_code="LDS",
@@ -380,6 +394,7 @@ def test_mix_in_two_options_rejects_the_whole_load_without_touching_another_stor
     anime = make_store("anime", "Anime")
     other = Category.objects.create(
         store=anime,
+        section=ensure_section(anime),
         name="Frazada anime",
         slug="frazada",
         sku_code="FRZ",
@@ -415,3 +430,91 @@ def test_mix_in_two_options_rejects_the_whole_load_without_touching_another_stor
     other.refresh_from_db()
     assert other.option_schema == size_schema("IND")
     assert other.label_format == Category.LabelFormat.STANDARD_2X1
+
+
+def test_the_definition_creates_and_updates_sections_and_assigns_categories(tmp_path):
+    home = make_store()
+    sections = [
+        {
+            "slug": "abrigadita",
+            "name": "Abrigadita",
+            "description": "Home and blankets.",
+            "logo_url": "https://media.example.com/abrigadita.png",
+            "brand_colors": {"primary": "#8b5e3c"},
+            "tiktok_url": "https://www.tiktok.com/@abrigadita",
+            "instagram_url": "https://www.instagram.com/abrigadita",
+        },
+        {"slug": "kawaii", "name": "Kawaii"},
+    ]
+    path = write_definition(
+        tmp_path,
+        definition(
+            category(section="abrigadita"),
+            sections=sections,
+        ),
+    )
+
+    run_load(store="home", file=str(path))
+
+    abrigadita = Section.objects.get(store=home, slug="abrigadita")
+    assert abrigadita.description == "Home and blankets."
+    assert abrigadita.logo_url == "https://media.example.com/abrigadita.png"
+    assert abrigadita.brand_colors == {"primary": "#8b5e3c"}
+    assert abrigadita.tiktok_url == "https://www.tiktok.com/@abrigadita"
+    assert abrigadita.instagram_url == "https://www.instagram.com/abrigadita"
+    assert abrigadita.is_active is True
+    assert Category.objects.get(store=home, slug="frazada").section == abrigadita
+
+    updated = write_definition(
+        tmp_path,
+        definition(
+            category(section="kawaii"),
+            sections=[
+                {**sections[0], "description": "Updated."},
+                sections[1],
+            ],
+        ),
+        filename="updated.json",
+    )
+    output = run_load(store="home", file=str(updated))
+
+    abrigadita.refresh_from_db()
+    assert abrigadita.description == "Updated."
+    assert Category.objects.get(store=home, slug="frazada").section.slug == "kawaii"
+    assert "Section 'abrigadita' (update)" in output
+    assert "section: 'abrigadita' -> 'kawaii'" in output
+
+
+@pytest.mark.parametrize(
+    "sections_or_category",
+    [
+        lambda: ([{"slug": "dup", "name": "One"}, {"slug": "dup", "name": "Two"}], category()),
+        lambda: ([{"slug": "p", "name": "Reserved"}], category()),
+        lambda: (
+            [{"slug": "general", "name": "General", "logo_url": "http://example.com/a.png"}],
+            category(),
+        ),
+        lambda: ([], category()),
+        lambda: (
+            [{"slug": "general", "name": "General", "is_active": False}],
+            category(),
+        ),
+        lambda: ([{"slug": "other", "name": "Other"}], category()),
+    ],
+)
+def test_invalid_sections_reject_the_whole_definition_before_writing(
+    tmp_path, sections_or_category
+):
+    make_store()
+    sections, configured_category = sections_or_category()
+    path = write_definition(
+        tmp_path,
+        definition(configured_category, sections=sections),
+    )
+
+    with pytest.raises(CommandError):
+        run_load(store="home", file=str(path))
+
+    assert not Section.objects.exists()
+    assert not Category.objects.exists()
+    assert not Supplier.objects.exists()

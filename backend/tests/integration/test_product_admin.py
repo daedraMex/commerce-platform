@@ -21,6 +21,7 @@ from apps.catalog.models import (
 )
 from apps.stores.models import Store
 from tests.integration.admin_forms import empty_inline, inline
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -71,6 +72,7 @@ def make_category(
 ):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=name,
         slug=slug,
         sku_code=sku_code,

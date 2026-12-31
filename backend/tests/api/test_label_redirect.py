@@ -9,6 +9,7 @@ from django.test import override_settings
 
 from apps.catalog.models import Category, Product, ProductVariant
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -27,6 +28,7 @@ def make_store(slug="home", name="Home", **kwargs):
 def make_variant(store, *, sku="FRZ-00001-MAT", variant_active=True, product_active=True):
     category = Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name="Frazada",
         sku_code="FRZ",
         shape=Category.Shape.RECTANGLE,

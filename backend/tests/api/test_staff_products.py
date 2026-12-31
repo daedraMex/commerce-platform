@@ -18,6 +18,7 @@ from apps.catalog.models import (
 from apps.shared.domain.exceptions import PermissionDeniedError
 from apps.stores.models import Store
 from tests.api.helpers import assert_problem_details
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -107,6 +108,7 @@ def publish_products(client, user, product_ids, *, slug="home", is_published=Tru
 def make_category(store, *, name="Frazada", slug=None, sku_code="FRZ"):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=name,
         slug=slug or f"{name.lower()}-{Category.objects.count()}",
         sku_code=sku_code,
@@ -339,6 +341,7 @@ def test_staff_products_return_the_active_main_image_and_its_renditions(
             "name": "Frazada Térmica",
             "slug": "frazada-termica",
             "category": {"name": product.category.name, "slug": product.category.slug},
+            "section": {"name": "General", "slug": "general"},
             "is_active": True,
             "is_published": False,
             "needs_main_image": False,

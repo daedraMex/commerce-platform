@@ -15,13 +15,16 @@ from pathlib import Path
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from apps.catalog.models import Category, Supplier
+from apps.catalog.models import Category, Section, Supplier
 from apps.catalog.rules import (
     CatalogRuleError,
     OtherCategory,
     find_sku_conflicts,
+    is_reserved_section_slug,
     slugify,
     validate_attribute_schema,
+    validate_brand_colors,
+    validate_https_url,
     validate_option_schema,
 )
 from apps.stores.services import lock_store
@@ -36,9 +39,33 @@ class DefinitionError(ValueError):
 
 
 @dataclass(frozen=True)
+class SectionDefinition:
+    slug: str
+    name: str
+    description: str
+    logo_url: str | None
+    brand_colors: dict
+    tiktok_url: str | None
+    instagram_url: str | None
+    is_active: bool
+
+    def values(self):
+        return {
+            "name": self.name,
+            "description": self.description,
+            "logo_url": self.logo_url,
+            "brand_colors": self.brand_colors,
+            "tiktok_url": self.tiktok_url,
+            "instagram_url": self.instagram_url,
+            "is_active": self.is_active,
+        }
+
+
+@dataclass(frozen=True)
 class CategoryDefinition:
     slug: str
     name: str
+    section: str
     sku_code: str
     shape: str
     label_format: str
@@ -48,6 +75,7 @@ class CategoryDefinition:
     def values(self):
         return {
             "name": self.name,
+            "section": self.section,
             "sku_code": self.sku_code,
             "shape": self.shape,
             "label_format": self.label_format,
@@ -59,8 +87,17 @@ class CategoryDefinition:
 @dataclass(frozen=True)
 class CatalogDefinition:
     version: int
+    sections: tuple[SectionDefinition, ...]
     suppliers: tuple[str, ...]
     categories: tuple[CategoryDefinition, ...]
+
+
+@dataclass
+class SectionPlan:
+    definition: SectionDefinition
+    instance: Section
+    changes: dict
+    action: str
 
 
 @dataclass
@@ -84,11 +121,15 @@ class CategoryPlan:
 @dataclass
 class SchemaReport:
     store_slug: str
+    sections: list
     categories: list
     suppliers: list
     dry_run: bool
 
     def render(self):
+        sections_created = sum(1 for plan in self.sections if plan.action == "create")
+        sections_updated = sum(1 for plan in self.sections if plan.action == "update")
+        sections_unchanged = sum(1 for plan in self.sections if plan.action == "unchanged")
         created = sum(1 for plan in self.categories if plan.action == "create")
         updated = sum(1 for plan in self.categories if plan.action == "update")
         unchanged = sum(1 for plan in self.categories if plan.action == "unchanged")
@@ -97,6 +138,9 @@ class SchemaReport:
 
         lines = [
             f"Store: {self.store_slug}",
+            f"Sections created: {sections_created}",
+            f"Sections updated: {sections_updated}",
+            f"Sections unchanged: {sections_unchanged}",
             f"Categories created: {created}",
             f"Categories updated: {updated}",
             f"Categories unchanged: {unchanged}",
@@ -104,6 +148,18 @@ class SchemaReport:
             f"Suppliers unchanged: {suppliers_unchanged}",
             "",
         ]
+
+        for plan in self.sections:
+            if plan.action == "create":
+                lines.append(f"Section '{plan.definition.slug}' (create):")
+                for field, value in plan.definition.values().items():
+                    lines.append(f"  {field}: {_show(value)}")
+            elif plan.action == "update":
+                lines.append(f"Section '{plan.definition.slug}' (update):")
+                for field, (old, new) in plan.changes.items():
+                    lines.append(f"  {field}: {_show(old)} -> {_show(new)}")
+            else:
+                lines.append(f"Section '{plan.definition.slug}' (unchanged)")
 
         for plan in self.categories:
             if plan.action == "create":
@@ -178,14 +234,100 @@ def parse_catalog_definition(data, *, store_slug):
                 f"The catalog definition is for store {named_store.strip()!r}, not {store_slug!r}."
             )
 
+    if "sections" not in data:
+        raise DefinitionError("The catalog definition is missing the 'sections' list.")
     if "suppliers" not in data:
         raise DefinitionError("The catalog definition is missing the 'suppliers' list.")
     if "categories" not in data:
         raise DefinitionError("The catalog definition is missing the 'categories' list.")
 
+    sections = _parse_sections(data["sections"])
     suppliers = _parse_suppliers(data["suppliers"])
     categories = _parse_categories(data["categories"])
-    return CatalogDefinition(version=version, suppliers=suppliers, categories=categories)
+    _validate_section_references(sections, categories)
+    return CatalogDefinition(
+        version=version, sections=sections, suppliers=suppliers, categories=categories
+    )
+
+
+def _parse_sections(value):
+    if not isinstance(value, list):
+        raise DefinitionError("The catalog definition's 'sections' must be a list.")
+
+    sections = []
+    seen_slugs = set()
+    for index, entry in enumerate(value, start=1):
+        if not isinstance(entry, Mapping):
+            raise DefinitionError(f"Section {index} must be a JSON object.")
+        raw_slug = _required_text(entry, "slug", f"Section {index}")
+        slug = slugify(raw_slug)
+        if not slug:
+            raise DefinitionError(f"Section {index} has a slug that cannot be normalized.")
+        if is_reserved_section_slug(slug):
+            raise DefinitionError(f"Section {index} cannot use the reserved slug 'p'.")
+        if slug in seen_slugs:
+            raise DefinitionError(f"Section slug {slug!r} is listed twice.")
+        seen_slugs.add(slug)
+
+        name = _required_text(entry, "name", f"Section {index} ({slug})")
+        description = entry.get("description", "")
+        if not isinstance(description, str):
+            raise DefinitionError(f"Section {index} ({slug}) has a non-text 'description'.")
+
+        brand_colors = entry.get("brand_colors", {})
+        try:
+            validate_brand_colors(brand_colors)
+        except CatalogRuleError as error:
+            raise DefinitionError(
+                f"Section {index} ({slug}) has invalid brand colors: {error}"
+            ) from error
+
+        is_active = entry.get("is_active", True)
+        if not isinstance(is_active, bool):
+            raise DefinitionError(f"Section {index} ({slug}) needs a boolean 'is_active'.")
+
+        logo_url = _optional_https_url(entry, "logo_url", f"Section {index} ({slug})")
+        tiktok_url = _optional_https_url(entry, "tiktok_url", f"Section {index} ({slug})")
+        instagram_url = _optional_https_url(entry, "instagram_url", f"Section {index} ({slug})")
+
+        sections.append(
+            SectionDefinition(
+                slug=slug,
+                name=name,
+                description=description,
+                logo_url=logo_url,
+                brand_colors=brand_colors,
+                tiktok_url=tiktok_url,
+                instagram_url=instagram_url,
+                is_active=is_active,
+            )
+        )
+    return tuple(sections)
+
+
+def _optional_https_url(entry, key, label):
+    value = entry.get(key)
+    if value is None:
+        return None
+    try:
+        validate_https_url(value, label=key)
+    except CatalogRuleError as error:
+        raise DefinitionError(f"{label}: {error}") from error
+    return value
+
+
+def _validate_section_references(sections, categories):
+    by_slug = {section.slug: section for section in sections}
+    for category in categories:
+        section = by_slug.get(category.section)
+        if section is None:
+            raise DefinitionError(
+                f"Category {category.slug!r} references unknown section {category.section!r}."
+            )
+        if not section.is_active:
+            raise DefinitionError(
+                f"Category {category.slug!r} references inactive section {category.section!r}."
+            )
 
 
 def _parse_suppliers(value):
@@ -259,6 +401,10 @@ def _parse_category(index, entry):
         raise DefinitionError(f"Category {index} has a slug that cannot be normalized.")
 
     name = _required_text(entry, "name", f"Category {index} ({slug})")
+    raw_section = _required_text(entry, "section", f"Category {index} ({slug})")
+    section = slugify(raw_section)
+    if not section:
+        raise DefinitionError(f"Category {index} ({slug}) has a section that cannot be normalized.")
     sku_code = _required_text(entry, "sku_code", f"Category {index} ({slug})").upper()
 
     raw_shape = entry.get("shape", Category.Shape.RECTANGLE)
@@ -301,6 +447,7 @@ def _parse_category(index, entry):
     return CategoryDefinition(
         slug=slug,
         name=name,
+        section=section,
         sku_code=sku_code,
         shape=shape,
         label_format=label_format,
@@ -324,19 +471,53 @@ def apply_catalog_definition(store, definition, *, dry_run=False):
     with transaction.atomic():
         lock_store(store.pk)
         report = _plan_and_report(store, definition, dry_run=False)
+        for plan in report.sections:
+            if plan.action in {"create", "update"}:
+                plan.instance.save()
+        for plan in report.categories:
+            if plan.instance.section_id is None and plan.instance.section.pk is not None:
+                plan.instance.section_id = plan.instance.section.pk
         for plan in report.suppliers:
             if plan.exists:
                 continue
             Supplier.objects.create(store=store, name=plan.name)
         for plan in report.categories:
-            if plan.action == "create":
-                plan.instance.save()
-            elif plan.action == "update":
+            if plan.action in {"create", "update"}:
                 plan.instance.save()
     return report
 
 
 def _plan_and_report(store, definition, *, dry_run):
+    existing_sections = {section.slug: section for section in Section.objects.filter(store=store)}
+    sections_by_slug = {}
+    section_plans = []
+    for section in definition.sections:
+        existing = existing_sections.get(section.slug)
+        if existing is None:
+            instance = Section(store=store, slug=section.slug, **section.values())
+            _validate_section(section, instance, create=True)
+            plan = SectionPlan(
+                definition=section,
+                instance=instance,
+                changes={},
+                action="create",
+            )
+        else:
+            changes = _section_changes(existing, section)
+            instance = copy(existing)
+            for field, value in section.values().items():
+                setattr(instance, field, value)
+            if changes:
+                _validate_section(section, instance, create=False)
+            plan = SectionPlan(
+                definition=section,
+                instance=instance,
+                changes=changes,
+                action="update" if changes else "unchanged",
+            )
+        section_plans.append(plan)
+        sections_by_slug[section.slug] = instance
+
     existing_suppliers = {
         supplier.name for supplier in Supplier.objects.filter(store=store).only("name")
     }
@@ -349,10 +530,23 @@ def _plan_and_report(store, definition, *, dry_run):
     }
     category_plans = []
     for category in definition.categories:
+        section_instance = sections_by_slug[category.section]
         existing = existing_categories.get(category.slug)
         if existing is None:
-            instance = Category(store=store, slug=category.slug, **category.values())
-            _validate_category(category, instance, create=True)
+            values = category.values()
+            values.pop("section")
+            instance = Category(
+                store=store,
+                slug=category.slug,
+                section=section_instance,
+                **values,
+            )
+            _validate_category(
+                category,
+                instance,
+                create=True,
+                exclude_section=section_instance.pk is None,
+            )
             category_plans.append(
                 CategoryPlan(
                     definition=category,
@@ -366,9 +560,17 @@ def _plan_and_report(store, definition, *, dry_run):
         changes = _changes(existing, category)
         instance = copy(existing)
         for field, value in category.values().items():
-            setattr(instance, field, value)
+            if field == "section":
+                instance.section = section_instance
+            else:
+                setattr(instance, field, value)
         if changes:
-            _validate_category(category, instance, create=False)
+            _validate_category(
+                category,
+                instance,
+                create=False,
+                exclude_section=section_instance.pk is None,
+            )
         category_plans.append(
             CategoryPlan(
                 definition=category,
@@ -381,24 +583,49 @@ def _plan_and_report(store, definition, *, dry_run):
     _validate_sku_conflicts(category_plans)
     return SchemaReport(
         store_slug=store.slug,
+        sections=section_plans,
         categories=category_plans,
         suppliers=supplier_plans,
         dry_run=dry_run,
     )
 
 
-def _changes(existing, category):
+def _section_changes(existing, section):
     changes = {}
-    for field, value in category.values().items():
+    for field, value in section.values().items():
         stored = getattr(existing, field)
         if stored != value:
             changes[field] = (stored, value)
     return changes
 
 
-def _validate_category(category, instance, *, create):
+def _changes(existing, category):
+    changes = {}
+    for field, value in category.values().items():
+        if field == "section":
+            stored = existing.section.slug
+        else:
+            stored = getattr(existing, field)
+        if stored != value:
+            changes[field] = (stored, value)
+    return changes
+
+
+def _validate_section(section, instance, *, create):
     try:
         instance.full_clean()
+    except ValidationError as error:
+        detail = _validation_message(error)
+        action = "create" if create else "update"
+        raise DefinitionError(f"Cannot {action} section {section.slug!r}: {detail}") from error
+
+
+def _validate_category(category, instance, *, create, exclude_section=False):
+    try:
+        if exclude_section:
+            instance.full_clean(exclude=["section"])
+        else:
+            instance.full_clean()
     except ValidationError as error:
         detail = _validation_message(error)
         action = "create" if create else "update"

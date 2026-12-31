@@ -6,6 +6,7 @@ from apps.accounts.services import grant_membership
 from apps.catalog.models import Category
 from apps.stores.models import Store
 from tests.api.helpers import assert_problem_details
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -54,12 +55,16 @@ MATERIAL_ATTRIBUTE = [
 
 @pytest.fixture
 def home():
-    return Store.objects.create(slug="home", name="Home")
+    store = Store.objects.create(slug="home", name="Home")
+    ensure_section(store)
+    return store
 
 
 @pytest.fixture
 def anime():
-    return Store.objects.create(slug="anime", name="Anime")
+    store = Store.objects.create(slug="anime", name="Anime")
+    ensure_section(store)
+    return store
 
 
 @pytest.fixture
@@ -84,6 +89,7 @@ def post_category(client, user, body, *, store="home"):
 def category_body(**overrides):
     body = {
         "name": "Llavero Demon Slayer",
+        "section": "general",
         "sku_code": "LDS",
         "shape": "contour",
         "label_format": "keychain_tag",
@@ -97,6 +103,7 @@ def category_body(**overrides):
 def make_category(store, *, name="Frazada", slug="frazada", sku_code="FRZ", **extra):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=name,
         slug=slug,
         sku_code=sku_code,
