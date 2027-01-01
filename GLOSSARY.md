@@ -326,7 +326,7 @@ The named character with its own personality that a store's sales agent presents
 _Avoid_: Avatar, bot persona, character (alone)
 
 **Section character**:
-One of Timmy's friends drawn for a section's brand: it appears on the section's page, its empty and error states and its social posts, and never answers a conversation. Kitsune has Kiko (a fox), Charmy has Pistache (a frog), Abrigadita has Copito (a penguin) and Pamika has Bolita (a hamster); Kawaii uses Timmy himself.
+One of Timmy's friends drawn for a section's brand: it appears on the section's page, its empty and error states and its social posts, and never answers a conversation. Kitsune has Kiko (a fox), Charmy has Pistache (a bear cub), Abrigadita has Copito (a penguin) and Pamika has Bolita (a hamster); Kawaii uses Timmy himself.
 _Avoid_: Section mascot
 
 **Agent definition**:

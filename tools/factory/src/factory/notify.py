@@ -41,7 +41,16 @@ class Notifier(Protocol):
 
     def send_reviewer_failing(self, info: ReviewerFailingInfo) -> None: ...
 
+    def send_interrupted(self, info: InterruptedAttemptInfo) -> None: ...
+
     def send_metrics(self, text: str) -> None: ...
+
+
+@dataclass(frozen=True)
+class InterruptedAttemptInfo:
+    ticket_number: int
+    started_at: str
+    log_path: str
 
 
 @dataclass(frozen=True)
@@ -316,6 +325,18 @@ def build_cleaned_up_message(info: CleanedUpInfo) -> str:
     )
 
 
+def build_interrupted_message(info: InterruptedAttemptInfo) -> str:
+    return _bound_message(
+        "\n".join(
+            [
+                f"<b>Attempt interrupted</b> — #{info.ticket_number}",
+                f"Started: <code>{escape_html(info.started_at)}</code>",
+                f"Log: {escape_html(info.log_path)}",
+            ]
+        )
+    )
+
+
 def build_review_skipped_message(info: ReviewSkippedInfo) -> str:
     return _bound_message(
         "\n".join(
@@ -448,6 +469,9 @@ class NullNotifier:
     def send_reviewer_failing(self, info: ReviewerFailingInfo) -> None:
         return None
 
+    def send_interrupted(self, info: InterruptedAttemptInfo) -> None:
+        return None
+
     def send_metrics(self, text: str) -> None:
         pass
 
@@ -488,6 +512,10 @@ class TelegramNotifier:
 
     def send_reviewer_failing(self, info: ReviewerFailingInfo) -> None:
         self._send(build_reviewer_failing_message(info), [])
+
+    def send_interrupted(self, info: InterruptedAttemptInfo) -> None:
+        """Raises when Telegram refuses it: the ledger stays open until it accepts."""
+        self._send(build_interrupted_message(info), [], raise_errors=True)
 
     def send_metrics(self, text: str) -> None:
         """Unlike alerts, a lost report must fail the command, so errors propagate."""

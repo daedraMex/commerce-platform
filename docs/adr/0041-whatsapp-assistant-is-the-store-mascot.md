@@ -34,7 +34,7 @@ always talk to one character and are never confused about who is answering. The 
 "Hola, vengo de <section>" message from a section's button only tells Timmy what the customer is
 looking for. Each section has one of Timmy's friends as its section character, shown on its page,
 its empty and error states and its social posts, never as a voice in a conversation: Kiko, a fox,
-for Kitsune; Pistache, a frog, for Charmy; Copito, a penguin, for Abrigadita; and Bolita, a
+for Kitsune; Pistache, a bear cub, for Charmy; Copito, a penguin, for Abrigadita; and Bolita, a
 hamster, for Pamika. Kawaii uses Timmy himself. This replaces the section mascots answering as
 themselves in the 2026-12-29 amendment. The Quetzal board shows the originating section on each
 card with a filter by section. For the SaaS, each store still has

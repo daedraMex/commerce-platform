@@ -331,3 +331,33 @@ def test_stuck_message_says_the_ticket_is_held_when_the_label_failed():
 
 def test_stuck_message_says_nothing_about_labels_when_the_label_landed():
     assert "needs-decision" not in build_stuck_message(_stuck())
+
+
+def test_interrupted_message_names_the_ticket_start_time_and_log_path():
+    from factory.notify import InterruptedAttemptInfo, build_interrupted_message
+
+    msg = build_interrupted_message(
+        InterruptedAttemptInfo(
+            ticket_number=7,
+            started_at="2026-11-10T09:30:00-06:00",
+            log_path="/home/factory/factory/logs/7.log",
+        )
+    )
+
+    assert "Attempt interrupted" in msg
+    assert "#7" in msg
+    assert "2026-11-10T09:30:00-06:00" in msg
+    assert "/home/factory/factory/logs/7.log" in msg
+
+
+def test_telegram_interrupted_send_raises_when_delivery_fails():
+    from factory.notify import InterruptedAttemptInfo
+
+    def failing_post(url, payload):
+        raise RuntimeError("boom")
+
+    notifier = TelegramNotifier("t", "c", post=failing_post)
+    with pytest.raises(RuntimeError, match="Telegram send failed"):
+        notifier.send_interrupted(
+            InterruptedAttemptInfo(ticket_number=7, started_at="x", log_path="/y")
+        )
