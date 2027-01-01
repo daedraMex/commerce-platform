@@ -33,26 +33,37 @@ CONSOLE = Area(
         Path("web") / "console" / "playwright-report",
     ),
 )
-AREAS: tuple[Area, ...] = (BACKEND, CONSOLE)
+STOREFRONT = Area(
+    "storefront",
+    Path("web") / "storefront" / "scripts" / "check.sh",
+    port=3001,
+    reports=(
+        Path("web") / "storefront" / "test-results",
+        Path("web") / "storefront" / "playwright-report",
+    ),
+)
+AREAS: tuple[Area, ...] = (BACKEND, CONSOLE, STOREFRONT)
 
 
-def area_for_path(path: str | Path) -> Area | None:
-    """Map one changed file to the area whose check covers it."""
+def area_for_path(path: str | Path) -> tuple[Area, ...]:
+    """Map one changed file to the areas whose checks cover it."""
     parts = Path(path).parts
     if not parts:
-        return None
+        return ()
     if parts[0] == "backend":
-        return BACKEND
+        return (BACKEND,)
     if parts[0] == "packages":
-        return CONSOLE
+        return (CONSOLE, STOREFRONT)
     if parts[0] == "web" and len(parts) > 1 and parts[1] == "console":
-        return CONSOLE
-    return None
+        return (CONSOLE,)
+    if parts[0] == "web" and len(parts) > 1 and parts[1] == "storefront":
+        return (STOREFRONT,)
+    return ()
 
 
 def select_areas(paths: Iterable[str | Path]) -> tuple[Area, ...]:
     """Return the areas for these changed files, or every area when none match."""
-    selected = {area.name for path in paths if (area := area_for_path(path)) is not None}
+    selected = {area.name for path in paths for area in area_for_path(path)}
     if not selected:
         return AREAS
     return tuple(area for area in AREAS if area.name in selected)

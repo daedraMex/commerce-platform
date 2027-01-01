@@ -840,11 +840,12 @@ unreachable" as before.
   the PR pass and says the owner reviewed that head herself. Make `Evidence` a
   required check on `main` and create the `evidence-manual` label once.
 - **Areas.** Each ticket's changed files select its check areas: `backend/**`
-  runs `backend/scripts/check.sh`, and `web/console/**` or `packages/**` runs
-  `web/console/scripts/check.sh` (so a backend ticket that refreshes
-  `packages/api-client/openapi.json` runs both). A docs-only ticket runs every
-  area, and an area whose script is absent is skipped and logged rather than
-  failed.
+  runs `backend/scripts/check.sh`, `web/console/**` runs
+  `web/console/scripts/check.sh`, `web/storefront/**` runs
+  `web/storefront/scripts/check.sh`, and `packages/**` runs both web checks (so a
+  backend ticket that refreshes `packages/api-client/openapi.json` runs all
+  three). A docs-only ticket runs every area, and an area whose script is absent
+  is skipped and logged rather than failed.
 - **Fix loop.** Before pushing, the factory runs every selected area's
   `scripts/check.sh` in the worktree **as `factory-agent`**, sequentially, each
   in its own process group with its own timeout, with only that area's env
@@ -892,7 +893,8 @@ unreachable" as before.
 - **Protected paths.** Before the pre-PR review and again before pushing, the
   factory inspects the diff. If it touches `.github/`, `tools/factory/`,
   `backend/scripts/`, `backend/tests/architecture/`, `web/console/scripts/`,
-  `.opencode/`, `docs/adr/`, `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`,
+  `web/storefront/scripts/`, `.opencode/`, `docs/adr/`, `AGENTS.md`, `CLAUDE.md`,
+  `REVIEW.md`,
   `.pre-commit-config.yaml`, any `opencode*.json[c]`, any `conftest.py`, any
   backend check configuration that outranks `pyproject.toml` (`pytest.toml`,
   `.pytest.toml`, `pytest.ini`, `.pytest.ini`, `setup.cfg`, `tox.ini`,
