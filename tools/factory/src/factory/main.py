@@ -26,6 +26,7 @@ from .limit_gate import FACTORY_BOT_LOGIN, FACTORY_BRANCH_PREFIX, LimitGate
 from .metrics import MetricsGitHub, run_metrics
 from .model_health import REVIEWER_FAILURE_ALERT_AT, ReviewerFailures
 from .models import STRONG_MODEL_LABEL, select_model
+from .network import wait_for_network
 from .notify import (
     InterruptedAttemptInfo,
     Notifier,
@@ -1111,6 +1112,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         settings = Settings.from_env()
         notifier = _build_notifier(settings)
+        wait_for_network()
         # Before the self-update: two runs must not move the checkout or clean
         # each other's worktrees either. The lock lives until this process ends.
         acquire_run_lock(settings.state_dir / RUN_LOCK_NAME, command=command)

@@ -3363,3 +3363,80 @@ def test_a_review_fix_that_raises_is_still_recorded_as_attempted(tmp_path):
         factory.run()
 
     assert review_attempts.attempted_ids() == {"5866656710"}
+
+
+def test_a_run_waits_for_network_before_taking_the_lock(monkeypatch, tmp_path):
+    import factory.main as main_module
+
+    events = []
+    real_acquire = main_module.acquire_run_lock
+
+    def acquire(*args, **kwargs):
+        events.append("lock")
+        return real_acquire(*args, **kwargs)
+
+    def start(settings, notifier):
+        events.append("start")
+        return "abc1234", 0
+
+    monkeypatch.setattr(main_module, "wait_for_network", lambda: events.append("network"))
+    monkeypatch.setattr(main_module, "acquire_run_lock", acquire)
+    monkeypatch.setattr(
+        main_module.Settings, "from_env", classmethod(lambda cls: make_settings(tmp_path))
+    )
+    monkeypatch.setattr(main_module, "_build_notifier", lambda settings: RecordingNotifier())
+    monkeypatch.setattr(main_module, "_start", start)
+    monkeypatch.setattr(main_module, "_build_factory", lambda *a, **k: FakePreflightFactory())
+
+    assert main_module.main([]) == 0
+    assert events == ["network", "lock", "start"]
+    import os
+
+    from factory.run_lock import LOCK_ENV
+
+    os.close(int(os.environ[LOCK_ENV]))
+
+
+def test_a_run_that_never_resolves_github_fails_through_the_telegram_failure_path(
+    monkeypatch, capsys, tmp_path
+):
+    import factory.main as main_module
+    from factory.network import NetworkUnavailable
+
+    notifier = RecordingNotifier()
+
+    def never_resolves():
+        raise NetworkUnavailable("github.com did not resolve within 300 seconds")
+
+    monkeypatch.setattr(main_module, "wait_for_network", never_resolves)
+    monkeypatch.setattr(
+        main_module.Settings, "from_env", classmethod(lambda cls: make_settings(tmp_path))
+    )
+    monkeypatch.setattr(main_module, "_build_notifier", lambda settings: notifier)
+    monkeypatch.setattr(main_module, "_start", lambda *a: pytest.fail("no self-update"))
+    monkeypatch.setattr(main_module, "_build_factory", lambda *a, **k: pytest.fail("no run"))
+
+    assert main_module.main([]) == 1
+
+    [info] = notifier.run_failed
+    assert info.reason == "run failed: startup: github.com did not resolve within 300 seconds"
+    assert not (make_settings(tmp_path).state_dir / "attempts.log").exists()
+    assert not (make_settings(tmp_path).state_dir / "run.lock").exists()
+
+
+def test_resolving_github_continues_the_run_without_a_telegram_message(monkeypatch, tmp_path):
+    from factory.self_update import UpdateOutcome
+
+    fake = FakePreflightFactory(tickets=[make_ticket(7)])
+    main_module, _, notifier = _cli(
+        monkeypatch,
+        tmp_path,
+        outcome=UpdateOutcome("current", head="1e82e6d" + "0" * 33),
+        factory=fake,
+    )
+
+    assert main_module.main(["preflight"]) == 0
+    assert notifier.run_failed == []
+    assert notifier.pr_ready == []
+    assert notifier.stuck == []
+    assert notifier.paused == []
