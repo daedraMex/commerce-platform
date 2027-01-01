@@ -91,7 +91,7 @@ class AttemptLedger:
             else:
                 queue = pending.get(ticket_number)
                 if queue:
-                    queue.popleft()
+                    queue.pop()
                     if not queue:
                         del pending[ticket_number]
         orphans = [

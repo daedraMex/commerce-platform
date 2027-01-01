@@ -127,3 +127,17 @@ def test_only_the_attempt_without_a_later_outcome_is_an_orphan(tmp_path):
 
     [orphan] = ledger.orphaned_attempts()
     assert orphan.started_at == later
+
+
+def test_an_outcome_closes_the_most_recent_started_of_that_ticket(tmp_path):
+    ledger = AttemptLedger(tmp_path / "state")
+    earlier = datetime(2026, 11, 10, 19, 0, tzinfo=MEXICO_CITY)
+    later = datetime(2026, 11, 10, 20, 0, tzinfo=MEXICO_CITY)
+
+    ledger.record_started(7, started_at=earlier)
+    ledger.record_started(7, started_at=later)
+    ledger.record_outcome(7, "ok", finished_at=later)
+
+    [orphan] = ledger.orphaned_attempts()
+    assert orphan.ticket_number == 7
+    assert orphan.started_at == earlier
