@@ -233,6 +233,43 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  storefront:
+    name: Storefront
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright chromium
+        working-directory: web/storefront
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Check
+        working-directory: web/storefront
+        run: ./scripts/check.sh
+
+      - name: Upload Playwright report and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: storefront-playwright-report
+          path: |
+            web/storefront/playwright-report/
+            web/storefront/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   level2:
     name: Level 2 E2E
     runs-on: ubuntu-latest
@@ -291,7 +328,7 @@ jobs:
             head="HEAD"
           fi
           changed="$(git diff --name-only "$base...$head")"
-          if printf '%s\n' "$changed" | grep -Eq '^(backend/|web/console/|packages/|\.github/workflows/)'; then
+          if printf '%s\n' "$changed" | grep -Eq '^(backend/|web/console/|web/storefront/|packages/|\.github/workflows/)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
             echo "Level-2 relevant changes:"
             printf '%s\n' "$changed"
