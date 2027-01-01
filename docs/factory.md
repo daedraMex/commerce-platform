@@ -96,11 +96,11 @@ Run these once, as the admin user unless a step says `factory`.
     Defaults:factory !log_allowed
     Defaults>factory-agent umask=0007
     Defaults>factory-agent umask_override
-    factory ALL=(factory-agent) NOPASSWD:SETENV: /usr/bin/opencode, /usr/bin/cat, /usr/bin/test, /srv/factory/worktrees/*/backend/scripts/check.sh, /srv/factory/worktrees/*/web/console/scripts/check.sh, /usr/bin/rm -rf /srv/factory/worktrees/*, /usr/bin/rm -rf /srv/factory/agent-homes/*, /usr/bin/pkill -KILL -u factory-agent, NOSETENV: /usr/local/lib/factory/cleanup-probe /srv/factory/worktrees/*
+    factory ALL=(factory-agent) NOPASSWD:SETENV: /usr/bin/opencode, /usr/bin/cat, /usr/bin/test, /srv/factory/worktrees/*/backend/scripts/check.sh, /srv/factory/worktrees/*/web/console/scripts/check.sh, /srv/factory/worktrees/*/web/storefront/scripts/check.sh, /usr/bin/rm -rf /srv/factory/worktrees/*, /usr/bin/rm -rf /srv/factory/agent-homes/*, /usr/bin/pkill -KILL -u factory-agent, NOSETENV: /usr/local/lib/factory/cleanup-probe /srv/factory/worktrees/*
     ```
 
     The file lives at `/etc/sudoers.d/factory-agent`. Sudo's `*` does not
-    cross `/` in a command's path, so the two check-script globs match one
+    cross `/` in a command's path, so the three check-script globs match one
     flat worktree directory. In arguments it does: the `rm -rf` globs also
     match a second path after a space. The code validates every cleanup path
     itself, and only `factory` can use these rules: a sudoers glob is not a
@@ -544,6 +544,11 @@ To upgrade an existing machine to this version:
     crontab or `at` job, disable lingering), then `uv run --locked factory
     preflight` as `factory`. Until then every preflight stops at "verify agent
     scheduling" with the fix for the first problem.
+11. Storefront area (#424), as admin: add
+    `/srv/factory/worktrees/*/web/storefront/scripts/check.sh` after the console
+    entry of the rule in `/etc/sudoers.d/factory-agent` (the file in the setup
+    steps), then validate it with `sudo visudo -c`. Until then every preflight
+    stops with `storefront: exit 1 after 0s`, because sudo refuses the script.
 
 ## Updating the factory
 
