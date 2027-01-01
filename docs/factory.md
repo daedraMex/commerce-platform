@@ -455,6 +455,17 @@ Run these once, as the admin user unless a step says `factory`.
     ```bash
     systemctl --user daemon-reload && systemctl --user restart factory.timer
     ```
+    User units do not wait for `network-online.target`: that target belongs to
+    the system manager, not the user manager running these units, so the
+    `After=`/`Wants=` lines in `factory.service` have no effect there. A
+    `Persistent=true` timer can therefore start `factory.service` right after
+    boot, before the network is ready, when `github.com` fails to resolve. To
+    cover that, a run waits at startup—before taking the run lock and before
+    any GitHub or attempt work—probing resolution of `github.com` every 5
+    seconds for up to a fixed 5 minutes (not configurable). If `github.com`
+    resolves during the wait the run continues silently; if the 5 minutes run
+    out it fails with the usual Telegram failure message. The wait never
+    writes `attempts.log` and consumes no daily cap.
 
 12. **Protect `main`.** `.github/CODEOWNERS` contains `* @daedraMex`. On
     GitHub, two rulesets target the default branch (ADR-0032):
@@ -537,7 +548,8 @@ To upgrade an existing machine to this version:
 ## Updating the factory
 
 One factory runs at a time (#233). Every run and every `factory preflight`
-takes an exclusive lock on `state/run.lock` right after reading its settings; a
+waits for `github.com` to resolve and then takes an exclusive lock on
+`state/run.lock` right after reading its settings; a
 second one stops at once with `another factory run is in progress: pid N, run
 since <time>`, sends nothing to Telegram, and exits 0 for the hourly run (the run
 in progress does the hour's work) or 1 for a manual preflight. So a preflight by
