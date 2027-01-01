@@ -11,7 +11,10 @@ import {
   validateCategoryDraft,
   type CategoryDraft,
 } from "@/features/categories/lib/draft";
-import { categoriesQueryKey } from "@/features/categories/lib/queries";
+import {
+  categoriesQueryKey,
+  sectionsQueryKey,
+} from "@/features/categories/lib/queries";
 
 function option(code: string, label: string, values: ReturnType<typeof newOptionValueDraft>[]) {
   return {
@@ -34,6 +37,7 @@ function validDraft(): CategoryDraft {
   return {
     ...emptyCategoryDraft(),
     name: "Llavero Demon Slayer",
+    section: "charmy",
     skuCode: "LPE",
     shape: "contour",
     labelFormat: "keychain_tag",
@@ -84,11 +88,17 @@ describe("category draft", () => {
     expect(validateCategoryDraft(validDraft())).toEqual([]);
   });
 
-  it("requires a name and three uppercase letters for the SKU prefix", () => {
-    const draft = { ...validDraft(), name: " ", skuCode: "lp" };
+  it("requires a name, a section and three uppercase letters for the SKU prefix", () => {
+    const draft = {
+      ...validDraft(),
+      name: " ",
+      section: " ",
+      skuCode: "lp",
+    };
 
     expect(validateCategoryDraft(draft).map((issue) => issue.code)).toEqual([
       "nameRequired",
+      "sectionRequired",
       "skuCodeInvalid",
     ]);
   });
@@ -191,6 +201,7 @@ describe("category draft", () => {
 
     const payload = toCategoryCreatePayload(draft);
 
+    expect(payload.section).toBe("charmy");
     expect(payload.sku_code).toBe("LPE");
     expect(payload.shape).toBe("contour");
     expect(payload.label_format).toBe("keychain_tag");
@@ -236,8 +247,10 @@ describe("category draft", () => {
     );
   });
 
-  it("scopes the staff categories cache key to the store", () => {
+  it("scopes the staff categories and sections cache keys to the store", () => {
     expect(categoriesQueryKey("anime")).not.toEqual(categoriesQueryKey("home"));
     expect(categoriesQueryKey("anime")).toContain("anime");
+    expect(sectionsQueryKey("anime")).not.toEqual(sectionsQueryKey("home"));
+    expect(sectionsQueryKey("anime")).toContain("anime");
   });
 });

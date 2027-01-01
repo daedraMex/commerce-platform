@@ -13,6 +13,7 @@ from apps.catalog.models import (
 )
 from apps.stores.models import Store
 from tests.api.helpers import assert_problem_details
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -48,6 +49,7 @@ def anime():
 def make_category(store, *, name="Frazada", slug="frazada", sku_code="FRZ"):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=name,
         slug=slug,
         sku_code=sku_code,

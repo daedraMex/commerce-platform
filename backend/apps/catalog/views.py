@@ -24,6 +24,7 @@ from apps.catalog.models import (
     Product,
     ProductMedia,
     ProductVariant,
+    Section,
     Supplier,
 )
 from apps.catalog.permissions import CanManageCatalog, CanManageCategories
@@ -34,11 +35,13 @@ from apps.catalog.serializers import (
     ProductSerializer,
     StaffCategoryCreateSerializer,
     StaffCategorySerializer,
+    StaffCategoryUpdateSerializer,
     StaffProductCreateSerializer,
     StaffProductDetailSerializer,
     StaffProductSerializer,
     StaffProductsPublishSerializer,
     StaffProductUpdateSerializer,
+    StaffSectionSerializer,
     StaffSupplierCreateSerializer,
     StaffSupplierSerializer,
     StaffVariantInputSerializer,
@@ -51,6 +54,7 @@ from apps.catalog.staff import (
     create_supplier,
     deactivate_variant,
     set_products_published,
+    update_category,
     update_product,
     update_variant_prices,
 )
@@ -156,10 +160,15 @@ class CategoryListView(StoreScopedMixin, generics.ListAPIView):
     queryset = Category.objects.none()
 
     def get_queryset(self):
-        return Category.objects.filter(
-            store_id=self.request.store.id,
-            is_active=True,
-        ).order_by("name")
+        return (
+            Category.objects.filter(
+                store_id=self.request.store.id,
+                is_active=True,
+                section__is_active=True,
+            )
+            .select_related("section")
+            .order_by("name")
+        )
 
 
 CATEGORY_PARAMETER = OpenApiParameter(
@@ -275,6 +284,7 @@ def visible_products(store_id):
             is_published=True,
             is_active=True,
             category__is_active=True,
+            category__section__is_active=True,
             variants__is_active=True,
         )
         .select_related("category")
@@ -325,6 +335,10 @@ class ProductListView(StoreScopedMixin, generics.ListAPIView):
         category = self.request.query_params.get("category")
         if category:
             queryset = queryset.filter(category__slug=category)
+
+        section = self.request.query_params.get("section")
+        if section:
+            queryset = queryset.filter(category__section__slug=section)
 
         search = self.request.query_params.get("search")
         if search:
@@ -482,6 +496,13 @@ NEEDS_MAIN_IMAGE_PARAMETER = OpenApiParameter(
     ),
 )
 
+STAFF_SECTION_PARAMETER = OpenApiParameter(
+    "section",
+    location=OpenApiParameter.QUERY,
+    required=False,
+    description="Only products whose category belongs to the section with this slug.",
+)
+
 INCLUDE_INACTIVE_PARAMETER = OpenApiParameter(
     "include_inactive",
     location=OpenApiParameter.QUERY,
@@ -500,6 +521,7 @@ STAFF_PRODUCT_PAGE_EXAMPLE = OpenApiExample(
         "name": "Frazada Térmica",
         "slug": "frazada-termica",
         "category": {"name": "Frazada", "slug": "frazada"},
+        "section": {"name": "Abrigadita", "slug": "abrigadita"},
         "is_active": True,
         "is_published": True,
         "needs_main_image": False,
@@ -568,7 +590,7 @@ def staff_products(store_id, *, include_inactive=False):
     queryset = Product.objects.filter(store_id=store_id)
     if not include_inactive:
         queryset = queryset.filter(is_active=True)
-    return queryset.select_related("category", "design__supplier").prefetch_related(
+    return queryset.select_related("category__section", "design__supplier").prefetch_related(
         Prefetch(
             "product_media",
             queryset=main_product_images().filter(media__store_id=store_id),
@@ -625,6 +647,7 @@ STAFF_CATEGORY_EXAMPLE = {
     "slug": "llavero-demon-slayer",
     "sku_code": "LDS",
     "shape": "contour",
+    "section": {"name": "Charmy", "slug": "charmy"},
     "options": [
         {
             "code": "presentation",
@@ -722,10 +745,14 @@ class StaffCategoryListView(StoreScopedMixin, generics.ListCreateAPIView):
         super().check_store_permissions(request)
 
     def get_queryset(self):
-        return Category.objects.filter(
-            store_id=self.request.store.id,
-            is_active=True,
-        ).order_by("name")
+        return (
+            Category.objects.filter(
+                store_id=self.request.store.id,
+                is_active=True,
+            )
+            .select_related("section")
+            .order_by("name")
+        )
 
     @extend_schema(
         parameters=[STORE_HEADER_PARAMETER],
@@ -750,6 +777,78 @@ class StaffCategoryListView(StoreScopedMixin, generics.ListCreateAPIView):
             StaffCategorySerializer(category).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+STAFF_SECTIONS_EXAMPLE = OpenApiExample(
+    "Chirgo sections",
+    value=[
+        {
+            "name": "Kawaii",
+            "slug": "kawaii",
+            "description": "Stationery, stickers and notebooks.",
+            "logo_url": "https://media.example.com/brands/kawaii.png",
+            "brand_colors": {"primary": "#ff8fb1"},
+            "tiktok_url": "https://www.tiktok.com/@kawaii",
+            "instagram_url": "https://www.instagram.com/kawaii",
+            "is_active": True,
+        }
+    ],
+    response_only=True,
+)
+
+
+@extend_schema(
+    parameters=[STORE_HEADER_PARAMETER],
+    responses={
+        200: OpenApiResponse(
+            response=StaffSectionSerializer(many=True),
+            description="The store's sections, active and inactive, in name order.",
+            examples=[STAFF_SECTIONS_EXAMPLE],
+        ),
+        **STAFF_PRODUCT_ERRORS,
+    },
+)
+class StaffSectionListView(StoreScopedMixin, generics.ListAPIView):
+    store_permission_classes = [CanManageCatalog]
+    pagination_class = None
+    serializer_class = StaffSectionSerializer
+    queryset = Section.objects.none()
+
+    def get_queryset(self):
+        return Section.objects.filter(store_id=self.request.store.id).order_by("name")
+
+
+@extend_schema(
+    parameters=[STORE_HEADER_PARAMETER],
+    request=StaffCategoryUpdateSerializer,
+    responses={
+        200: OpenApiResponse(
+            response=StaffCategorySerializer,
+            description="The edited category with its section summary.",
+            examples=[STAFF_CATEGORY_CREATE_EXAMPLE],
+        ),
+        **STAFF_CATEGORY_WRITE_ERRORS,
+        **problem_response(404, ("not_found", "No category matches this id in this store.")),
+    },
+)
+class StaffCategoryUpdateView(StoreScopedMixin, APIView):
+    store_permission_classes = [CanManageCategories]
+
+    def patch(self, request, pk, **kwargs):
+        category = (
+            Category.objects.filter(store_id=request.store.id, pk=pk)
+            .select_related("section")
+            .first()
+        )
+        if category is None:
+            raise NotFound("No category matches this id in this store.")
+        serializer = StaffCategoryUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            category = update_category(request.store, category, **serializer.validated_data)
+        except DjangoValidationError as error:
+            raise _staff_validation_error(error) from error
+        return Response(StaffCategorySerializer(category).data)
 
 
 STAFF_SUPPLIERS_EXAMPLE = OpenApiExample(
@@ -852,6 +951,7 @@ def _staff_validation_error(error):
     parameters=[
         STORE_HEADER_PARAMETER,
         CATEGORY_PARAMETER,
+        STAFF_SECTION_PARAMETER,
         SEARCH_PARAMETER,
         NEEDS_MAIN_IMAGE_PARAMETER,
         INCLUDE_INACTIVE_PARAMETER,
@@ -883,6 +983,10 @@ class StaffProductListView(StoreScopedMixin, generics.ListCreateAPIView):
         category = self.request.query_params.get("category")
         if category:
             queryset = queryset.filter(category__slug=category)
+
+        section = self.request.query_params.get("section")
+        if section:
+            queryset = queryset.filter(category__section__slug=section)
 
         search = self.request.query_params.get("search")
         if search:

@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from apps.catalog.models import Category, Design, Media, Product, ProductVariant, Supplier
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -53,6 +54,7 @@ def size_schema(*values):
 def make_category(store, *, name, slug, sku_code, option_schema):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=name,
         slug=slug,
         sku_code=sku_code,
@@ -74,6 +76,7 @@ def category_form(
 ):
     return {
         "store": str(store.pk),
+        "section": str(ensure_section(store).pk),
         "name": name,
         "slug": slug,
         "sku_code": sku_code,
@@ -248,7 +251,7 @@ def test_admin_rejects_overlapping_option_value_codes_naming_the_other_category(
     assert Category.objects.count() == 1
 
 
-def test_admin_accepts_non_overlapping_suffixes_under_the_same_sku_code(
+def test_admin_rejects_a_sku_code_already_used_in_the_same_store(
     admin_client_by_email,
 ):
     home = make_store("home", "Home")
@@ -273,8 +276,9 @@ def test_admin_accepts_non_overlapping_suffixes_under_the_same_sku_code(
         ),
     )
 
-    assert response.status_code == 302
-    assert Category.objects.count() == 2
+    assert response.status_code == 200
+    assert b"already uses this SKU code" in response.content
+    assert Category.objects.count() == 1
 
 
 def test_admin_accepts_overlapping_codes_in_another_store(admin_client_by_email):
@@ -317,6 +321,7 @@ def test_admin_rejects_a_removed_choice_in_use_naming_the_active_product(
     ]
     category = Category.objects.create(
         store=home,
+        section=ensure_section(home),
         name="Frazada",
         slug="frazada",
         sku_code="FRZ",

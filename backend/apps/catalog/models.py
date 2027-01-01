@@ -15,12 +15,15 @@ from apps.catalog.rules import (
     default_product_name,
     find_sku_conflicts,
     format_design_number,
+    is_reserved_section_slug,
     is_valid_label_code,
     normalize_sku,
     slugify,
     validate_attribute_schema,
     validate_attribute_schema_change,
+    validate_brand_colors,
     validate_category_sku_code_change,
+    validate_https_url,
     validate_option_schema,
     validate_option_schema_change,
     validate_option_values,
@@ -117,6 +120,89 @@ class Design(models.Model):
             raise ValidationError({"supplier": "The supplier must belong to the design's store."})
 
 
+class Section(models.Model):
+    """A brand area inside one store; identity only, deactivated and never deleted."""
+
+    store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="sections")
+    name = models.CharField(max_length=200)
+    slug = models.SlugField(max_length=SLUG_MAX_LENGTH, blank=True)
+    description = models.TextField(blank=True, default="")
+    logo_url = models.URLField(max_length=500, null=True, blank=True)  # noqa: DJ001  optional URLs are stored as null #398
+    brand_colors = models.JSONField(default=dict, blank=True)
+    tiktok_url = models.URLField(max_length=500, null=True, blank=True)  # noqa: DJ001  optional URLs are stored as null #398
+    instagram_url = models.URLField(max_length=500, null=True, blank=True)  # noqa: DJ001  optional URLs are stored as null #398
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("store", "name")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("store", "slug"), name="catalog_section_store_slug_unique"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(slug="p"),
+                name="catalog_section_slug_not_reserved_p",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Sections are deactivated, never deleted.")
+
+    def clean(self):
+        if not (self.name or "").strip():
+            raise ValidationError({"name": "Add a section name."})
+        self._ensure_slug()
+        self._validate_urls()
+        self._validate_brand_colors()
+        self._validate_immutable()
+
+    def _ensure_slug(self):
+        self.slug = slugify(self.slug or self.name)
+        if not self.slug:
+            raise ValidationError({"slug": "Add a name that can produce a slug."})
+        if is_reserved_section_slug(self.slug):
+            raise ValidationError({"slug": "The slug 'p' is reserved for the product page."})
+
+    def _validate_urls(self):
+        for field, label in (
+            ("logo_url", "logo URL"),
+            ("tiktok_url", "TikTok URL"),
+            ("instagram_url", "Instagram URL"),
+        ):
+            value = getattr(self, field)
+            if not value:
+                setattr(self, field, None)
+                continue
+            try:
+                validate_https_url(value, label=label)
+            except CatalogRuleError as error:
+                raise ValidationError({field: str(error)}) from error
+
+    def _validate_brand_colors(self):
+        try:
+            validate_brand_colors(self.brand_colors)
+        except CatalogRuleError as error:
+            raise ValidationError({"brand_colors": str(error)}) from error
+
+    def _validate_immutable(self):
+        if self._state.adding or not self.pk:
+            return
+        stored = Section.objects.filter(pk=self.pk).values("store_id", "slug").first()
+        if stored is None:
+            return
+        if stored["store_id"] != self.store_id:
+            raise ValidationError({"store": "A section's store never changes."})
+        if stored["slug"] != self.slug:
+            raise ValidationError({"slug": "A section's slug never changes."})
+
+
 class Category(models.Model):
     """The type of a product, flat and declaring its attributes and options (ADR-0024)."""
 
@@ -130,6 +216,7 @@ class Category(models.Model):
         KEYCHAIN_TAG = "keychain_tag", "Keychain tag"
 
     store = models.ForeignKey(Store, on_delete=models.PROTECT, related_name="categories")
+    section = models.ForeignKey(Section, on_delete=models.PROTECT, related_name="categories")
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=SLUG_MAX_LENGTH, blank=True)
     sku_code = models.CharField(max_length=20)
@@ -150,6 +237,11 @@ class Category(models.Model):
             models.UniqueConstraint(
                 fields=("store", "slug"), name="catalog_category_store_slug_unique"
             ),
+            models.UniqueConstraint(
+                "store",
+                Lower("sku_code"),
+                name="catalog_category_store_sku_code_unique",
+            ),
         ]
 
     def __str__(self):
@@ -162,10 +254,30 @@ class Category(models.Model):
     def clean(self):
         self.sku_code = (self.sku_code or "").strip().upper()
         self._ensure_slug()
+        self._validate_section()
         self._validate_label_format()
         self._validate_schema()
         self._validate_schema_change()
         self._validate_sku_overlap()
+        self._validate_unique_sku_code()
+
+    def _validate_section(self):
+        try:
+            section = self.section
+        except Section.DoesNotExist:
+            section = None
+        if section is None:
+            raise ValidationError({"section": "A category needs a section of its store."})
+        if self.store_id and section.store_id != self.store_id:
+            raise ValidationError({"section": "The section must belong to the category's store."})
+        changed = self._state.adding or not self.pk or section.pk is None
+        if not changed:
+            stored_section_id = (
+                Category.objects.filter(pk=self.pk).values_list("section_id", flat=True).first()
+            )
+            changed = stored_section_id != section.pk
+        if changed and not section.is_active:
+            raise ValidationError({"section": "Choose an active section of this store."})
 
     def _ensure_slug(self):
         self.slug = slugify(self.slug or self.name)
@@ -261,6 +373,17 @@ class Category(models.Model):
                 )
             }
         )
+
+    def _validate_unique_sku_code(self):
+        if not self.store_id or not self.sku_code:
+            return
+        duplicates = Category.objects.filter(store_id=self.store_id, sku_code__iexact=self.sku_code)
+        if self.pk is not None:
+            duplicates = duplicates.exclude(pk=self.pk)
+        if duplicates.exists():
+            raise ValidationError(
+                {"sku_code": "Another category of this store already uses this SKU code."}
+            )
 
 
 class Product(models.Model):

@@ -5,6 +5,7 @@ import pytest
 from apps.catalog.models import Category, Design, Product, ProductVariant, Supplier
 from apps.stores.models import Store
 from tests.api.helpers import assert_problem_details
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -65,6 +66,7 @@ def make_category(
 ):
     return Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=name,
         sku_code=sku_code,
         shape=Category.Shape.RECTANGLE,

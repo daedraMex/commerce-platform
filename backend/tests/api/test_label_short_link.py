@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from apps.catalog.models import Category, Product, ProductVariant
 from apps.shared.domain.store import is_reserved_root_segment
 from apps.stores.models import Store
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -38,6 +39,7 @@ def make_variant(
         store.save()
     category = Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name="Llavero",
         slug="llavero",
         sku_code="LLA",

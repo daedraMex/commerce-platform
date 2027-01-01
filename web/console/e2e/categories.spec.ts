@@ -71,6 +71,7 @@ test("lists categories, shows the example SKU and warnings, and creates a catego
   await expect(page.getByTestId("example-sku")).toHaveText("SKU-00001");
 
   await page.getByLabel("Nombre", { exact: true }).fill("Llavero Prueba");
+  await page.getByLabel("Sección", { exact: true }).selectOption("charmy");
   await page.getByLabel("Prefijo SKU").fill("lpe");
   await expect(page.getByTestId("example-sku")).toHaveText("LPE-00001");
 

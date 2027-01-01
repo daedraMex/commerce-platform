@@ -13,13 +13,14 @@ from pathlib import Path
 
 from apps.catalog.management.definition import load_catalog_definition
 from apps.catalog.management.support import read_catalog_rows
-from apps.catalog.models import Category, Design, Product, ProductVariant, Supplier
+from apps.catalog.models import Category, Design, Product, ProductVariant, Section, Supplier
 from apps.catalog.rules import build_sku, default_product_name, normalize_sku
 from apps.stores.services import get_store_by_slug
 
 MANIFEST_VERSION = 1
 
 STORE_ENTITY = "store"
+SECTION_ENTITY = "section"
 CATEGORY_ENTITY = "category"
 SUPPLIER_ENTITY = "supplier"
 DESIGN_ENTITY = "design"
@@ -295,6 +296,7 @@ def _verify_store(entry, mismatches, *, ignore_extra):
         )
 
     actual_designs = _check_designs(entry, rows, mismatches, ignore_extra=ignore_extra)
+    _check_sections(entry, definition, store, mismatches, ignore_extra=ignore_extra)
     _check_categories(entry, definition, store, mismatches, ignore_extra=ignore_extra)
     _check_suppliers(entry, definition, store, mismatches, ignore_extra=ignore_extra)
     actual_products = _check_products(
@@ -330,8 +332,45 @@ def _definition_suppliers(definition):
     return {name: Supplier(name=name) for name in definition.suppliers}
 
 
+def _check_sections(entry, definition, store, mismatches, *, ignore_extra):
+    actual = {section.slug: section for section in Section.objects.filter(store=store)}
+    expected = {section.slug: section for section in definition.sections}
+
+    for slug, section in expected.items():
+        stored = actual.get(slug)
+        if stored is None:
+            mismatches.append(
+                Mismatch(
+                    store=entry.slug,
+                    entity=SECTION_ENTITY,
+                    identity=slug,
+                    kind=MISSING,
+                    message=f"Missing section '{slug}'.",
+                )
+            )
+            continue
+        for field_name, value in section.values().items():
+            _compare_field(entry, SECTION_ENTITY, slug, stored, field_name, value, mismatches)
+
+    if ignore_extra:
+        return
+    for slug in sorted(set(actual) - set(expected)):
+        mismatches.append(
+            Mismatch(
+                store=entry.slug,
+                entity=SECTION_ENTITY,
+                identity=slug,
+                kind=UNEXPECTED,
+                message=f"Unexpected section '{slug}'.",
+            )
+        )
+
+
 def _check_categories(entry, definition, store, mismatches, *, ignore_extra):
-    actual = {category.slug: category for category in Category.objects.filter(store=store)}
+    actual = {
+        category.slug: category
+        for category in Category.objects.filter(store=store).select_related("section")
+    }
     expected = {category.slug: category for category in definition.categories}
 
     for slug, category in expected.items():
@@ -348,7 +387,18 @@ def _check_categories(entry, definition, store, mismatches, *, ignore_extra):
             )
             continue
         for field_name, value in category.values().items():
-            _compare_field(entry, CATEGORY_ENTITY, slug, stored, field_name, value, mismatches)
+            if field_name == "section":
+                _compare_values(
+                    entry,
+                    CATEGORY_ENTITY,
+                    slug,
+                    "section",
+                    stored.section.slug,
+                    value,
+                    mismatches,
+                )
+            else:
+                _compare_field(entry, CATEGORY_ENTITY, slug, stored, field_name, value, mismatches)
         _compare_field(entry, CATEGORY_ENTITY, slug, stored, "is_active", True, mismatches)
 
     if ignore_extra:
@@ -732,7 +782,12 @@ def _check_variants(
 
 
 def _compare_field(entry, entity, identity, instance, field_name, expected, mismatches):
-    actual = getattr(instance, field_name)
+    _compare_values(
+        entry, entity, identity, field_name, getattr(instance, field_name), expected, mismatches
+    )
+
+
+def _compare_values(entry, entity, identity, field_name, actual, expected, mismatches):
     if actual == expected:
         return
     mismatches.append(

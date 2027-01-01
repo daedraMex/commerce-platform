@@ -10,6 +10,7 @@ from apps.printing.infrastructure.models import PrintJob
 from apps.printing.infrastructure.renderer import decode_qr
 from apps.stores.models import Store
 from tests.api.helpers import assert_problem_details
+from tests.sections import ensure_section
 
 pytestmark = pytest.mark.django_db
 
@@ -77,6 +78,7 @@ def make_variant(
 ):
     category = Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name=category_name,
         slug=slug,
         sku_code=sku_code,

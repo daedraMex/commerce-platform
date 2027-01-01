@@ -11,7 +11,15 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
 
-from apps.catalog.models import Category, Design, Product, ProductMedia, ProductVariant, Supplier
+from apps.catalog.models import (
+    Category,
+    Design,
+    Product,
+    ProductMedia,
+    ProductVariant,
+    Section,
+    Supplier,
+)
 from apps.catalog.rules import slugify
 from apps.shared.domain.exceptions import DomainError, NotFoundError
 from apps.stores.services import lock_store
@@ -61,9 +69,12 @@ def _active_category(store, category_slug):
     return category
 
 
-def _category_with_same_name(store, name, slug):
+def _category_with_same_name(store, name, slug, exclude_id=None):
     normalized = " ".join((name or "").split()).casefold()
-    for category in Category.objects.filter(store_id=store.id).only("name", "slug"):
+    categories = Category.objects.filter(store_id=store.id)
+    if exclude_id is not None:
+        categories = categories.exclude(pk=exclude_id)
+    for category in categories.only("name", "slug"):
         if category.slug == slug:
             return category
         if " ".join((category.name or "").split()).casefold() == normalized:
@@ -71,8 +82,8 @@ def _category_with_same_name(store, name, slug):
     return None
 
 
-def _require_unique_category_name(store, name, slug):
-    if _category_with_same_name(store, name, slug) is not None:
+def _require_unique_category_name(store, name, slug, exclude_id=None):
+    if _category_with_same_name(store, name, slug, exclude_id=exclude_id) is not None:
         raise CategoryNameTaken("A category with this name or slug already exists in this store.")
 
 
@@ -81,7 +92,20 @@ def _require_unique_category_sku_code(store, sku_code):
         raise CategorySkuCodeTaken("Another category of this store already uses this SKU code.")
 
 
-def create_category(store, *, name, sku_code, shape, label_format, options=None, attributes=None):
+def _active_section(store, section_slug):
+    section = Section.objects.filter(
+        store_id=store.id,
+        slug=section_slug,
+        is_active=True,
+    ).first()
+    if section is None:
+        raise ValidationError({"section": "No active section matches that slug in this store."})
+    return section
+
+
+def create_category(
+    store, *, name, section, sku_code, shape, label_format, options=None, attributes=None
+):
     """Create a category of this store after its name and SKU prefix are unique.
 
     The SKU prefix is checked ignoring case and including inactive categories: a
@@ -96,10 +120,12 @@ def create_category(store, *, name, sku_code, shape, label_format, options=None,
 
     with transaction.atomic():
         lock_store(store.id)
+        section_row = _active_section(store, section)
         _require_unique_category_name(store, name, slug)
         _require_unique_category_sku_code(store, sku_code)
         category = Category(
             store_id=store.id,
+            section=section_row,
             name=name,
             slug=slug,
             sku_code=sku_code,
@@ -109,6 +135,24 @@ def create_category(store, *, name, sku_code, shape, label_format, options=None,
             attribute_schema=attributes or [],
             is_active=True,
         )
+        _full_save(category)
+        return category
+
+
+def update_category(store, category, *, name=None, section=None):
+    """Edit a category's name or move it to another active section of its store.
+
+    The name keeps the same per-store uniqueness rule as creation, ignoring the
+    category itself, so rename-in-place stays allowed.
+    """
+    with transaction.atomic():
+        lock_store(store.id)
+        section_row = _active_section(store, section) if section is not None else None
+        if name is not None:
+            _require_unique_category_name(store, name, category.slug, exclude_id=category.id)
+            category.name = name
+        if section_row is not None:
+            category.section = section_row
         _full_save(category)
         return category
 

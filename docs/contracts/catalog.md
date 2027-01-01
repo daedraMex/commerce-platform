@@ -534,8 +534,12 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
   section of the same store by setting `section` to that section's slug; its products
   follow the category to the new section because a product's section is derived, never
   stored or edited on the product. An unknown, inactive or other-store section returns
-  `400` `validation_error`; a category of another store returns `404` `not_found`. Editing
-  a category needs the owner-only `catalog.manage_categories` permission.
+  `400` `validation_error`; a category of another store returns `404` `not_found`. The
+  name keeps the per-store uniqueness rule of creation: renaming a category to the name
+  of another category in the same store returns `400` with the stable code
+  `category_name_taken` and changes nothing, while renaming it to its own current name
+  stays allowed. Editing a category needs the owner-only `catalog.manage_categories`
+  permission.
 - `GET /api/v1/staff/suppliers/` returns the store's active suppliers as `id` and `name`
   in name order, for the entry screen's supplier selector. It never returns another
   store's suppliers.

@@ -14,6 +14,7 @@ import {
 
 import {
   useApiV1StaffCategoriesCreate,
+  useApiV1StaffSectionsList,
   type LabelFormatEnum,
   type ShapeEnum,
 } from "@commerce-platform/api-client";
@@ -39,7 +40,7 @@ import {
   type CategoryOptionValueDraft,
 } from "../lib/draft";
 import { problemDetail } from "../lib/problem";
-import { categoriesQueryKey } from "../lib/queries";
+import { categoriesQueryKey, sectionsQueryKey } from "../lib/queries";
 
 type NewCategoryFormProps = {
   store: string;
@@ -54,6 +55,12 @@ export function NewCategoryForm({ store }: NewCategoryFormProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const create = useApiV1StaffCategoriesCreate();
+  const sections = useApiV1StaffSectionsList({
+    query: { queryKey: sectionsQueryKey(store) },
+  });
+  const activeSections = (sections.data ?? []).filter(
+    (section) => section.is_active,
+  );
   const [draft, setDraft] = React.useState<CategoryDraft>(() =>
     emptyCategoryDraft(),
   );
@@ -291,6 +298,29 @@ export function NewCategoryForm({ store }: NewCategoryFormProps) {
               }))
             }
           />
+        </label>
+
+        <label className="grid gap-1 text-sm font-medium">
+          {t("form.section")}
+          <select
+            required
+            aria-label={t("form.section")}
+            className="rounded-lg border border-border bg-background p-2 text-sm"
+            value={draft.section}
+            onChange={(event) =>
+              setDraft((current) => ({
+                ...current,
+                section: event.target.value,
+              }))
+            }
+          >
+            <option value="">{t("form.sectionPlaceholder")}</option>
+            {activeSections.map((section) => (
+              <option key={section.slug} value={section.slug}>
+                {section.name}
+              </option>
+            ))}
+          </select>
         </label>
 
         <label className="grid gap-1 text-sm font-medium">

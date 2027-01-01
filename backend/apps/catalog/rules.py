@@ -10,6 +10,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from itertools import product
+from urllib.parse import urlparse
 
 ATTRIBUTE_TYPES = frozenset({"text", "number", "boolean", "choice"})
 SIZE_OPTION_CODE = "size"
@@ -25,10 +26,38 @@ LABEL_CODE_LENGTH = 4
 KEYCHAIN_TAG_LABEL_FORMAT = "keychain_tag"
 
 _SLUG_SEPARATOR = re.compile(r"[^a-z0-9]+")
+_BRAND_COLOR = re.compile(r"^#[0-9a-f]{6}$")
 
 
 class CatalogRuleError(ValueError):
     """A catalog rule rejected a value."""
+
+
+def validate_brand_colors(value) -> None:
+    """Accept brand colors as an object of role tokens to lowercase #rrggbb values."""
+    if not isinstance(value, Mapping):
+        raise CatalogRuleError("The brand colors must be an object keyed by color role.")
+    for role, color in value.items():
+        if not isinstance(role, str) or not role.strip():
+            raise CatalogRuleError("Every brand color role must be a non-empty token.")
+        if not isinstance(color, str) or _BRAND_COLOR.fullmatch(color) is None:
+            raise CatalogRuleError(
+                f"The brand color for '{role}' must be a lowercase six-digit hex color."
+            )
+
+
+def validate_https_url(value, *, label="URL") -> None:
+    """Accept only an absolute https:// URL."""
+    if not isinstance(value, str) or not value.strip() or any(ch.isspace() for ch in value):
+        raise CatalogRuleError(f"The {label} must be an absolute https:// URL.")
+    parsed = urlparse(value)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise CatalogRuleError(f"The {label} must be an absolute https:// URL.")
+
+
+def is_reserved_section_slug(slug: str) -> bool:
+    """The product route segment 'p' can never name a section."""
+    return str(slug).strip().casefold() == "p"
 
 
 def _capitalized(value):

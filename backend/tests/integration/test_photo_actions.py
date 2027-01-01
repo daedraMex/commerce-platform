@@ -15,6 +15,7 @@ from apps.photos.infrastructure.transaction import DjangoPhotoUnitOfWork
 from apps.photos.models import PhotoSubmission
 from apps.shared.domain.store import StoreReference
 from apps.stores.models import Store
+from tests.sections import ensure_section
 from tests.unit.photos.fakes import FakeAuthorizer
 
 pytestmark = pytest.mark.django_db
@@ -40,6 +41,7 @@ def make_product(store):
     )
     category = Category.objects.create(
         store=store,
+        section=ensure_section(store),
         name="Frazada",
         slug="frazada",
         sku_code="FRZ",
