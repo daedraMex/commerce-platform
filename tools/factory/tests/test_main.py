@@ -489,6 +489,7 @@ class RecordingNotifier:
         self.review_addressed = []
         self.review_skipped = []
         self.reviewer_failing = []
+        self.interrupted = []
 
     def send_reviewer_failing(self, info):
         self.reviewer_failing.append(info)
@@ -510,6 +511,9 @@ class RecordingNotifier:
 
     def send_review_skipped(self, info):
         self.review_skipped.append(info)
+
+    def send_interrupted(self, info):
+        self.interrupted.append(info)
 
 
 def make_settings(tmp_path):
@@ -3147,6 +3151,218 @@ def test_a_run_takes_the_lock_before_the_self_update(monkeypatch, tmp_path):
     assert main_module.main([]) == 0
     assert seen == ["locked"]
     os.close(int(os.environ[LOCK_ENV]))
+
+
+class FakeOrphanLedger:
+    def __init__(self, orphans, events):
+        self._orphans = list(orphans)
+        self.events = events
+        self.interrupted = []
+        self.now_value = datetime(2026, 11, 10, 10, 0, tzinfo=MEXICO_CITY)
+
+    def count_today(self):
+        return 0
+
+    def now(self):
+        return self.now_value
+
+    def orphaned_attempts(self):
+        return tuple(self._orphans)
+
+    def record_interrupted(self, ticket_number, *, finished_at):
+        self.events.append("record")
+        self.interrupted.append((ticket_number, finished_at))
+        self._orphans = [o for o in self._orphans if o.ticket_number != ticket_number]
+
+
+def test_an_orphaned_attempt_is_notified_before_the_interrupted_line(tmp_path):
+    from factory.ledger import OrphanedAttempt
+
+    started = datetime(2026, 11, 10, 9, 30, tzinfo=MEXICO_CITY)
+    events = []
+    ledger = FakeOrphanLedger([OrphanedAttempt(7, started)], events)
+
+    class OrderNotifier(RecordingNotifier):
+        def send_interrupted(self, info):
+            events.append("send")
+            super().send_interrupted(info)
+
+    notifier = OrderNotifier()
+    github = FakeGitHub(tickets=[])
+    factory = build_factory(
+        tmp_path,
+        git=FakeGit(check_passed=True),
+        github=github,
+        runner=FakeRunner(),
+        notifier=notifier,
+        ledger=ledger,
+    )
+
+    factory.run()
+
+    assert events == ["send", "record"]
+    [info] = notifier.interrupted
+    assert info.ticket_number == 7
+    assert info.started_at == "2026-11-10T09:30:00-06:00"
+    assert info.log_path == str(make_settings(tmp_path).logs_dir / "7.log")
+    assert ledger.interrupted == [(7, ledger.now_value)]
+    assert github.comments == []
+
+
+def test_a_failed_interrupted_notification_keeps_the_attempt_pending(tmp_path):
+    from factory.ledger import OrphanedAttempt
+
+    started = datetime(2026, 11, 10, 9, 30, tzinfo=MEXICO_CITY)
+    ledger = FakeOrphanLedger([OrphanedAttempt(7, started)], events=[])
+
+    class FailOnceNotifier(RecordingNotifier):
+        def __init__(self):
+            super().__init__()
+            self.attempts = 0
+            self.failures_left = 1
+
+        def send_interrupted(self, info):
+            self.attempts += 1
+            if self.failures_left:
+                self.failures_left -= 1
+                raise RuntimeError("telegram down")
+            super().send_interrupted(info)
+
+    notifier = FailOnceNotifier()
+    factory = build_factory(
+        tmp_path,
+        git=FakeGit(check_passed=True),
+        github=FakeGitHub(tickets=[]),
+        runner=FakeRunner(),
+        notifier=notifier,
+        ledger=ledger,
+    )
+
+    factory.run()
+    assert notifier.attempts == 1
+    assert ledger.interrupted == []
+    assert len(ledger.orphaned_attempts()) == 1
+
+    factory.run()
+    assert notifier.attempts == 2
+    assert len(ledger.interrupted) == 1
+    assert len(notifier.interrupted) == 1
+    assert ledger.orphaned_attempts() == ()
+
+
+def test_a_closed_orphan_is_not_reported_twice_and_still_counts_today(tmp_path):
+    now = datetime(2026, 11, 10, 10, 0, tzinfo=MEXICO_CITY)
+    settings = make_settings(tmp_path)
+    ledger = AttemptLedger(settings.state_dir, clock=lambda: now)
+    ledger.record_started(7, started_at=now)
+    notifier = RecordingNotifier()
+    github = FakeGitHub(tickets=[])
+    factory = build_factory(
+        tmp_path,
+        git=FakeGit(check_passed=True),
+        github=github,
+        runner=FakeRunner(),
+        notifier=notifier,
+        ledger=ledger,
+        settings=settings,
+    )
+
+    factory.run()
+    factory.run()
+
+    assert len(notifier.interrupted) == 1
+    assert notifier.interrupted[0].ticket_number == 7
+    assert github.comments == []
+    assert ledger.count_today() == 1
+    lines = ledger.path.read_text().splitlines()
+    assert [(line.split("\t")[1], line.split("\t")[2]) for line in lines] == [
+        ("#7", "started"),
+        ("#7", "interrupted"),
+    ]
+
+
+def test_an_unfinished_review_fix_is_retried_while_a_finished_one_is_not(tmp_path):
+    finished = make_review_fix(
+        review_id="111", pr_number=100, ticket_number=6, branch="nf/6-ticket-6"
+    )
+    killed = make_review_fix(
+        review_id="222", pr_number=101, ticket_number=7, branch="nf/7-ticket-7"
+    )
+    now = datetime(2026, 11, 10, 10, 0, tzinfo=MEXICO_CITY)
+    review_attempts = ReviewAttemptLedger(tmp_path / "state")
+    review_attempts.record_attempted(finished.review_id)
+    ledger = AttemptLedger(tmp_path / "state", clock=lambda: now)
+    ledger.record_started(killed.ticket.number, started_at=now)
+    runner = FakeRunner()
+    notifier = RecordingNotifier()
+    factory = build_factory(
+        tmp_path,
+        git=FakeGit(check_passed=True, decisions=DECISIONS_DOC),
+        github=FakeGitHub(review_fixes=[finished, killed]),
+        runner=runner,
+        notifier=notifier,
+        ledger=ledger,
+        review_attempts=review_attempts,
+    )
+
+    results = factory.run()
+
+    assert [result.ticket.number for result in results] == [7]
+    assert len(runner.calls) == 1
+    assert review_attempts.attempted_ids() == {"111", "222"}
+    assert [info.ticket_number for info in notifier.interrupted] == [7]
+
+
+def test_a_review_fix_is_recorded_as_attempted_after_it_finishes(tmp_path):
+    events = []
+
+    class SpyReviewAttempts:
+        def __init__(self):
+            self.ids = set()
+
+        def attempted_ids(self):
+            return set(self.ids)
+
+        def record_attempted(self, review_id):
+            events.append("record")
+            self.ids.add(review_id)
+
+    class OrderingRunner(FakeRunner):
+        def run(self, **kwargs):
+            events.append("agent")
+            return super().run(**kwargs)
+
+    review_attempts = SpyReviewAttempts()
+    factory = build_factory(
+        tmp_path,
+        git=FakeGit(check_passed=True, decisions=DECISIONS_DOC),
+        github=FakeGitHub(review_fixes=[make_review_fix()]),
+        runner=OrderingRunner(),
+        notifier=RecordingNotifier(),
+        review_attempts=review_attempts,
+    )
+
+    factory.run()
+
+    assert events == ["agent", "record"]
+    assert review_attempts.attempted_ids() == {"5866656710"}
+
+
+def test_a_review_fix_that_raises_is_still_recorded_as_attempted(tmp_path):
+    review_attempts = ReviewAttemptLedger(tmp_path / "state")
+    factory = build_factory(
+        tmp_path,
+        git=FakeGit(check_passed=True),
+        github=FakeGitHub(review_fixes=[make_review_fix()]),
+        runner=ExplodingRunner(RuntimeError("boom")),
+        notifier=RecordingNotifier(),
+        review_attempts=review_attempts,
+    )
+
+    with pytest.raises(RunFailed):
+        factory.run()
+
+    assert review_attempts.attempted_ids() == {"5866656710"}
 
 
 def test_a_run_waits_for_network_before_taking_the_lock(monkeypatch, tmp_path):

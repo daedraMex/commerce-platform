@@ -54,7 +54,7 @@ The main clone and the worktrees live under `/srv/factory`, outside
 │   ├── secrets.env     # chmod 600, see below
 │   └── agent-auth.json # chmod 600; the validated keys each run's OpenCode home gets
 ├── state/              # mode 700 (FACTORY_STATE_DIR); pause marker and the append-only ledgers
-│   ├── attempts.log    # mode 600; started + outcome lines per attempt, never readable by factory-agent
+│   ├── attempts.log    # mode 600; started + outcome lines (ok, stuck, failed, interrupted), never readable by factory-agent
 │   ├── review-attempts.log  # mode 600; review ids already attempted, never readable by factory-agent
 │   └── paused          # present only while the factory is paused
 └── .config/xolo-bot/private-key.pem   # chmod 600, see below
@@ -656,7 +656,15 @@ Two caps stop the factory before it picks a ticket:
   timeout, a reboot or SIGTERM still consumes budget. The ledger at
   `/home/factory/state/attempts.log` is append-only, mode `600`, and stays
   unreadable by `factory-agent`. Failed attempts count, so a broken ticket
-  cannot burn the model budget.
+  cannot burn the model budget. A run killed hard (SIGKILL, reboot or power
+  loss) leaves a `started` line with no outcome; at the start of `Factory.run()`,
+  before checking limits or processing tickets, the factory reconciles the
+  ledger: every such orphan gets one Telegram message naming the ticket, its
+  start time and its log path, and only after Telegram accepts that message is
+  an `interrupted` outcome line appended. No GitHub comment is posted, and the
+  orphan still counts toward the daily cap. A failed send leaves the attempt
+  pending and retries it on the next run (at-least-once, so duplicate messages
+  are possible); a closed orphan is not reported again.
 - **Unreachable GitHub.** If the open-PR count cannot be read, the run pauses
   with "GitHub unreachable" instead of assuming zero.
 
@@ -682,10 +690,13 @@ which the REST comments route rejects with a 404. The numeric id, as a string,
 is the review id used everywhere: the comments call, `ReviewFix.review_id` and
 `review-attempts.log`.
 
-Every attempted review id is written to `review-attempts.log` (append-only,
-mode `600`) before the agent runs. A review is never retried automatically,
+A review fix's id is written to `review-attempts.log` (append-only, mode `600`)
+only after its run finishes, whether it returns ok, goes stuck or fails, never
+before the agent starts. A finished review is never retried automatically,
 whatever the outcome; a new review on the same pull request has a new id, so it
-is picked up again.
+is picked up again. A review fix whose run died before recording its id is not
+in the ledger, so it is retried on the next run while its orphaned attempt is
+closed as `interrupted`.
 
 For that pull request the factory creates a fresh worktree from the PR branch
 (never from `main`) and never force-pushes. Before the agent runs, the runner
