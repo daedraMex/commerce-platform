@@ -15,8 +15,8 @@ the wire contract; this file is the runbook.
   and serial number while that combination is unique among the connected printers. If two
   connected printers share all three, it uses the physical USB port path, such as `4-1.2`,
   never a `/dev/usb/lpN` path. If it cannot decide without ambiguity, the role is offline
-  and nothing is printed on another device. Connect each printer to the same USB port every
-  time.
+  and nothing is printed on another device. Each printer stays in the same physical USB
+  port; connect it to that port every time.
 - The agent is language-agnostic: it writes the bytes the backend rendered. Product labels
   are TSPL now; receipts are ESC/POS in Phase 5c.
 
@@ -32,7 +32,7 @@ backend_url = "https://api.berlekgroup.com"
 poll_interval_seconds = 3
 
 [[stores]]
-slug = "llaveros"
+slug = "chirgo"
 token = "<token from the backend command>"
 
 [[printers]]
@@ -62,17 +62,18 @@ The triple (vendor id, product id, serial) is matched first. When two connected 
 report the same triple — the Aiyin's `B120300001` looks like a factory default that
 another printer with the same `YICHIP3121` chip can repeat — the agent uses `usb_port` as
 the tie-breaker. The physical port path is not a `/dev` path and does not change unless the
-cable moves; keep each printer in its port. A role is never printed on another role's
-device. If the role's device is missing or its identity is ambiguous, the agent does not
-claim that role's jobs; they stay in the backend and the role is shown offline.
+cable moves; each printer stays in its same physical USB port. A role is never printed on
+another role's device. If the role's device is missing or its identity is ambiguous, the
+agent does not claim that role's jobs; they stay in the backend and the role is shown
+offline.
 
 ## Tokens
 
-- Create one token per store with the backend management command (the implementation
-  ticket names it, for example `create_print_token --store llaveros`). It prints the
-  plaintext token once; copy it into the config and never commit it.
-- Revoke it with the matching command. The agent's next request gets `401`; its jobs stay
-  pending until a new token is installed.
+- Create one token per store with
+  `create_print_agent_token --store chirgo [--name <label>]`. It prints the plaintext
+  token once; copy it into the config and never commit it.
+- Revoke it with `revoke_print_agent_token --store chirgo` (or `--id`/`--token`). The
+  agent's next request gets `401`; its jobs stay pending until a new token is installed.
 - The token grants only the agent endpoints of its store. It is not a staff session.
 
 ## USB permissions (udev)
@@ -94,16 +95,40 @@ serves.
 
 ## Calibration
 
-After changing a label roll or reconnecting a printer, run the printer's gap calibration
-with `GAPDETECT` before the next print. A printer that has not measured the gap can start
-the bitmap at the wrong y or feed the label wrong, and the three-dot keychain QR is the
-first thing to fail. Calibrate with the printer's utility or the agent's maintenance
-command (the implementation ticket provides it), then print a test label and scan it.
+After changing a label roll or reconnecting a printer, its gap must be measured with
+`GAPDETECT` before the next print. A printer that has not measured the gap can start the
+bitmap at the wrong y or feed the label wrong, and the three-dot keychain QR is the first
+thing to fail. After a roll change, run calibration by hand for that role:
+
+```bash
+cd print-agent
+uv run print-agent calibrate --role product_label --config ~/.config/commerce-platform/print-agent.toml
+# after loading the 2x1" roll instead:
+uv run print-agent calibrate --role product_label --media label_2x1 --config ~/.config/commerce-platform/print-agent.toml
+```
+
+The command writes exactly these commands, in this order, to that role's printer and no
+other device:
+
+```text
+SIZE <width> mm,<height> mm
+GAP 3 mm,0 mm
+GAPDETECT
+HOME
+```
+
+`SIZE` uses the renderer's media dimensions (`63 mm,22 mm` for `keychain_tag_63x22`,
+`51 mm,25 mm` for `label_2x1`); without `--media` the role's first configured media is
+used. The agent also runs this same sequence once automatically when a role's device
+reappears after being missing (for example after a USB reconnect). It never calibrates
+before a normal job: `GAPDETECT` feeds label stock and wastes a label, so a normal job
+writes only the bytes the backend rendered. After calibrating, print a test label and scan
+it.
 
 ## systemd
 
-Install `print-agent.service` with the entry point the implementation provides. It starts
-on boot, restarts on failure, runs as the service user, and opens no port.
+Install `print-agent.service` with the entry point below. It starts on boot, restarts on
+failure, runs as the service user, and opens no port.
 
 ```ini
 [Unit]
@@ -114,7 +139,7 @@ After=network-online.target
 Type=simple
 User=shop
 WorkingDirectory=/opt/commerce-platform/print-agent
-ExecStart=/opt/commerce-platform/print-agent/.venv/bin/python -m <entry point>
+ExecStart=/opt/commerce-platform/print-agent/.venv/bin/print-agent --config /home/shop/.config/commerce-platform/print-agent.toml run
 Restart=always
 RestartSec=5
 
@@ -124,10 +149,12 @@ WantedBy=multi-user.target
 
 ## Running and testing
 
-- Local tests: `cd print-agent && uv run pytest`. They use a fake transport and a fake
-  device identity; they cover a unique vendor/product/serial triple, a repeated triple
-  resolved by the physical port, and an ambiguous role that stays offline. They never open
-  a real USB device in CI.
+- Run locally: `cd print-agent && uv run print-agent --config ~/.config/commerce-platform/print-agent.toml run`. It polls every few seconds (three by default), claims one job per present role with the 60-second lease, and treats `204` as no work.
+- Local tests: `cd print-agent && uv run pytest`. They use a fake USB transport, a fake
+  device identity and a fake backend; they cover claim, the 60-second lease, report,
+  heartbeat, missing device, wrong serial, a shared vendor/product/serial resolved by the
+  physical port, an ambiguous role that stays offline, no fallback, and calibration on
+  reconnect. They never open a real USB device in CI.
 - Before printing in bulk, print one test label from Quetzal on the Aiyin and scan it with
   the USB scanner and a phone camera. The keychain tag carries the short link; the 2x1
   label carries the normal link.
@@ -143,7 +170,7 @@ WantedBy=multi-user.target
 | Two printers report the same vendor/product/serial | Set each profile's `usb_port` to its physical port and keep each printer in that port; if the agent still cannot tell them apart, the role stays offline. |
 | A job stays pending | The role's device is absent or ambiguous; the agent never prints a role on another printer. |
 | A label prints on the wrong printer | Stop the agent and fix the role identity (serial, or port when the serial repeats); the backend never chooses a device. |
-| Labels start at the wrong y or the keychain QR is cut | The printer was not calibrated after a roll change or reconnect; run `GAPDETECT` before printing. |
+| Labels start at the wrong y or the keychain QR is cut | The printer was not calibrated after a roll change or reconnect; run `print-agent calibrate --role product_label` (`SIZE`, `GAP`, `GAPDETECT`, `HOME`) before printing. |
 | Nothing prints | Check the service logs, the backend heartbeat and the printer's media. |
 
 ## Security
