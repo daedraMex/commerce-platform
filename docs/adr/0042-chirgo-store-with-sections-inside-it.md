@@ -32,10 +32,10 @@ one order list, one inventory and one WhatsApp number, while each section keeps 
 - One cart, one order list, one inventory, one WhatsApp number and one conversation inbox for all
   sections.
 - The WhatsApp assistant has one number and one conversation board for the whole store. Timmy,
-  the kitten, is the main mascot; each section has one of his friends as its own mascot, and the
-  prefilled "Hola, vengo de <section>" message from a section's button makes the agent answer as
-  that section's mascot, while a message without a section is answered by Timmy (ADR-0041
-  amendment). It is not a separate channel or agent.
+  the kitten, is the store mascot and answers every conversation; the prefilled "Hola, vengo de
+  <section>" message from a section's button only tells him what the customer is looking for.
+  Each section has one of his friends as a section character that appears on its page but never
+  answers (ADR-0041 amendment of 2027-01-01). It is not a separate channel or agent.
 - Category `sku_code` values are unique across Chirgo Store, not only within each former brand.
 
 ## Labels and storefront URLs

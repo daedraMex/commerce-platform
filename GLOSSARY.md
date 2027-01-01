@@ -322,8 +322,12 @@ An AI worker the platform runs on behalf of a store, such as the Instagram publi
 _Avoid_: Bot, assistant
 
 **Store mascot**:
-The named character with its own personality that a store's sales agent presents itself as; it is a persona of the agent, not a person and not a generic assistant. Chirgo Store's is Timmy, the kitten, and each section has one of his friends, its section mascot, which the agent answers as when the customer comes from that section; the friends' names are still to be defined.
+The named character with its own personality that a store's sales agent presents itself as; it is a persona of the agent, not a person and not a generic assistant. Chirgo Store's is Timmy, the kitten, who answers every WhatsApp conversation whatever section the customer comes from.
 _Avoid_: Avatar, bot persona, character (alone)
+
+**Section character**:
+One of Timmy's friends drawn for a section's brand: it appears on the section's page, its empty and error states and its social posts, and never answers a conversation. Kitsune has Kiko (a fox), Charmy has Pistache (a frog), Abrigadita has Copito (a penguin) and Pamika has Bolita (a hamster); Kawaii uses Timmy himself.
+_Avoid_: Section mascot
 
 **Agent definition**:
 What an agent is: its handle, prompt, prompt version, model and allowed tools.
