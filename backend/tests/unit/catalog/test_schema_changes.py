@@ -38,6 +38,31 @@ OPTION_SCHEMA = [
 ]
 
 
+def presentation_schema(*values):
+    return [
+        {
+            "code": "presentation",
+            "label": "Presentation",
+            "values": list(values),
+        },
+        {
+            "code": "character",
+            "label": "Character",
+            "values": [
+                {"code": "TANJIRO", "label": "Tanjiro"},
+                {"code": "MIX", "label": "Assorted"},
+            ],
+        },
+    ]
+
+
+PRESENTATION_SCHEMA = presentation_schema(
+    {"code": "PZA", "label": "Piece", "pieces": 1},
+    {"code": "MDC", "label": "Half dozen", "pieces": 6},
+    {"code": "DOC", "label": "Dozen", "pieces": 12},
+)
+
+
 def product(name="Frazada Jack Todos", **attributes):
     return ActiveProduct(name=name, attributes=attributes)
 
@@ -60,6 +85,69 @@ def test_adding_an_option_value_is_allowed():
 
     validate_option_schema_change(
         OPTION_SCHEMA, new_schema, [variant(size="IND"), variant("FRZ-00012-MAX", size="MAX")]
+    )
+
+
+def test_changing_pieces_of_a_presentation_value_in_use_is_rejected():
+    new_schema = presentation_schema(
+        {"code": "PZA", "label": "Piece", "pieces": 1},
+        {"code": "MDC", "label": "Half dozen", "pieces": 6},
+        {"code": "DOC", "label": "Dozen", "pieces": 6},
+    )
+
+    with pytest.raises(CatalogRuleError) as error:
+        validate_option_schema_change(
+            PRESENTATION_SCHEMA,
+            new_schema,
+            [
+                variant(
+                    "LDS-00001-DOC-TANJIRO",
+                    presentation="DOC",
+                    character="TANJIRO",
+                )
+            ],
+        )
+
+    message = str(error.value)
+    assert "DOC" in message
+    assert "12" in message
+    assert "6" in message
+    assert "LDS-00001-DOC-TANJIRO" in message
+    assert "Add a new value instead" in message
+
+
+def test_changing_pieces_of_an_unused_presentation_value_is_allowed():
+    new_schema = presentation_schema(
+        {"code": "PZA", "label": "Piece", "pieces": 1},
+        {"code": "MDC", "label": "Half dozen", "pieces": 6},
+        {"code": "DOC", "label": "Dozen", "pieces": 6},
+    )
+
+    validate_option_schema_change(
+        PRESENTATION_SCHEMA,
+        new_schema,
+        [variant("LDS-00001-PZA-TANJIRO", presentation="PZA", character="TANJIRO")],
+    )
+
+
+def test_adding_a_presentation_value_with_pieces_is_allowed_while_variants_exist():
+    new_schema = presentation_schema(
+        {"code": "PZA", "label": "Piece", "pieces": 1},
+        {"code": "MDC", "label": "Half dozen", "pieces": 6},
+        {"code": "DOC", "label": "Dozen", "pieces": 12},
+        {"code": "MED", "label": "Medium pack", "pieces": 6},
+    )
+
+    validate_option_schema_change(
+        PRESENTATION_SCHEMA,
+        new_schema,
+        [
+            variant(
+                "LDS-00001-DOC-TANJIRO",
+                presentation="DOC",
+                character="TANJIRO",
+            )
+        ],
     )
 
 

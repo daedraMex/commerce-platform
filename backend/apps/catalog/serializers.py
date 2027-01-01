@@ -324,10 +324,11 @@ class StaffCategoryCreateSerializer(serializers.Serializer):
 class StaffCategoryUpdateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200, required=False)
     section = serializers.CharField(max_length=100, required=False)
+    options = StaffOptionSerializer(many=True, required=False)
 
     def to_internal_value(self, data):
         if hasattr(data, "keys"):
-            unknown = sorted(set(data.keys()) - {"name", "section"})
+            unknown = sorted(set(data.keys()) - {"name", "section", "options"})
             if unknown:
                 raise serializers.ValidationError(
                     {key: ["This field cannot be edited."] for key in unknown}

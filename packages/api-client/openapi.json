@@ -462,6 +462,12 @@
             "maxLength": 200,
             "type": "string"
           },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/StaffOption"
+            },
+            "type": "array"
+          },
           "section": {
             "maxLength": 100,
             "type": "string"

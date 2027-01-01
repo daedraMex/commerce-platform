@@ -300,7 +300,7 @@ def test_staff_patch_allows_renaming_a_category_to_its_own_current_name(client, 
     assert category.name == "Frazada"
 
 
-def test_staff_patch_rejects_fields_other_than_name_and_section(client, home, user):
+def test_staff_patch_rejects_fields_other_than_name_section_and_options(client, home, user):
     grant_membership(user=user, store=home, role_name="owner")
     section = make_section(home)
     category = make_category(home, section)
@@ -309,7 +309,6 @@ def test_staff_patch_rejects_fields_other_than_name_and_section(client, home, us
         ("sku_code", "NEW"),
         ("shape", "contour"),
         ("label_format", "keychain_tag"),
-        ("options", []),
         ("attributes", []),
         ("slug", "otro"),
     ):

@@ -389,11 +389,56 @@ def validate_attribute_schema_change(old_schema, new_schema, active_products) ->
             ) from error
 
 
+def _presentation_value_pieces(option_schema) -> dict:
+    for option in option_schema or ():
+        if not isinstance(option, Mapping):
+            continue
+        if str(option.get("code", "")).strip().lower() != PRESENTATION_OPTION_CODE:
+            continue
+        values = {}
+        for value in option.get("values", ()):
+            if isinstance(value, Mapping) and isinstance(value.get("code"), str):
+                values[value["code"]] = value.get("pieces")
+        return values
+    return {}
+
+
+def _variant_uses_presentation_value(variant, value_code) -> bool:
+    option_values = variant.option_values or {}
+    for option_code, option_value in option_values.items():
+        if str(option_code).strip().lower() == PRESENTATION_OPTION_CODE:
+            return option_value == value_code
+    return False
+
+
+def _validate_presentation_pieces_change(old_schema, new_schema, variants) -> None:
+    old_values = _presentation_value_pieces(old_schema)
+    new_values = _presentation_value_pieces(new_schema)
+    for code, old_pieces in old_values.items():
+        if code not in new_values:
+            continue
+        new_pieces = new_values[code]
+        if new_pieces == old_pieces:
+            continue
+        variant = next(
+            (item for item in variants if _variant_uses_presentation_value(item, code)),
+            None,
+        )
+        if variant is None:
+            continue
+        raise CatalogRuleError(
+            f"The pieces of presentation value '{code}' cannot change from {old_pieces} "
+            f"to {new_pieces}: variant '{variant.sku}' uses it. Add a new value instead "
+            f"(for example 'MED' = {new_pieces})."
+        )
+
+
 def validate_option_schema_change(old_schema, new_schema, variants) -> None:
     """Reject an option schema change that would invalidate a variant's option values."""
     if old_schema == new_schema:
         return
 
+    variants = tuple(variants)
     for variant in variants:
         try:
             validate_option_values(variant.option_values or {}, new_schema)
@@ -401,6 +446,8 @@ def validate_option_schema_change(old_schema, new_schema, variants) -> None:
             raise CatalogRuleError(
                 f"Variant '{variant.sku}' would no longer match the option schema: {error}"
             ) from error
+
+    _validate_presentation_pieces_change(old_schema, new_schema, variants)
 
 
 def validate_category_sku_code_change(old_sku_code, new_sku_code, variants) -> None:

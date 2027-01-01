@@ -139,11 +139,12 @@ def create_category(
         return category
 
 
-def update_category(store, category, *, name=None, section=None):
-    """Edit a category's name or move it to another active section of its store.
+def update_category(store, category, *, name=None, section=None, options=None):
+    """Edit a category's name, section or option schema.
 
     The name keeps the same per-store uniqueness rule as creation, ignoring the
-    category itself, so rename-in-place stays allowed.
+    category itself, so rename-in-place stays allowed. Category.clean() validates the
+    option schema change against the category's variants.
     """
     with transaction.atomic():
         lock_store(store.id)
@@ -153,6 +154,8 @@ def update_category(store, category, *, name=None, section=None):
             category.name = name
         if section_row is not None:
             category.section = section_row
+        if options is not None:
+            category.option_schema = options
         _full_save(category)
         return category
 
