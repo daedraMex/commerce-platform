@@ -15,6 +15,7 @@ PROTECTED_PREFIXES = (
     # Architecture tests are guards written from agent mistakes (#165).
     "backend/tests/architecture/",
     "web/console/scripts/",
+    "web/storefront/scripts/",
     ".opencode/",
     # Decisions are the owner's: an agent once edited an ADR past the OpenCode deny (#296).
     "docs/adr/",

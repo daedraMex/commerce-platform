@@ -186,12 +186,12 @@ def build_check_env(
 
     The check runner executes agent-written code, so it gets only the base
     allowlist plus the settings its area needs: never the model provider key,
-    the GitHub token or any other secret. The console area needs Node, pnpm and
-    Playwright only, plus ``CI=true`` so Playwright never reuses a server on
-    port 3000 from another worktree.
+    the GitHub token or any other secret. The console and storefront areas need
+    Node, pnpm and Playwright only, plus ``CI=true`` so Playwright never reuses a
+    server from another worktree.
     """
     env = _allowlisted_env(base_env, agent_user=agent_user, agent_home=agent_home)
-    if area is not None and area.name == "console":
+    if area is not None and area.name in ("console", "storefront"):
         env = {name: env[name] for name in CONSOLE_ENV_NAMES if name in env}
         env["CI"] = "true"
         home = env.get("HOME")
