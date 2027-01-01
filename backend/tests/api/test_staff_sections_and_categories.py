@@ -272,6 +272,34 @@ def test_staff_patch_moves_a_category_and_its_products_follow_with_unchanged_sku
     assert detail.json()["section"] == {"name": "Kitsune", "slug": "kitsune"}
 
 
+def test_staff_patch_rejects_another_categorys_name_and_keeps_the_row_unchanged(client, home, user):
+    grant_membership(user=user, store=home, role_name="owner")
+    section = make_section(home)
+    make_category(home, section, slug="frazada", name="Frazada", sku_code="FRZ")
+    category = make_category(home, section, slug="almohada", name="Almohada", sku_code="ALM")
+
+    response = patch_category(
+        client, user, category.id, {"name": "  frazada ", "section": "kawaii"}
+    )
+
+    assert_problem_details(response, status=400, code="category_name_taken")
+    category.refresh_from_db()
+    assert category.name == "Almohada"
+    assert category.section == section
+
+
+def test_staff_patch_allows_renaming_a_category_to_its_own_current_name(client, home, user):
+    grant_membership(user=user, store=home, role_name="owner")
+    section = make_section(home)
+    category = make_category(home, section, slug="frazada", name="Frazada", sku_code="FRZ")
+
+    response = patch_category(client, user, category.id, {"name": "Frazada"})
+
+    assert response.status_code == 200
+    category.refresh_from_db()
+    assert category.name == "Frazada"
+
+
 def test_staff_patch_rejects_fields_other_than_name_and_section(client, home, user):
     grant_membership(user=user, store=home, role_name="owner")
     section = make_section(home)

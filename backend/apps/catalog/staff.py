@@ -69,9 +69,12 @@ def _active_category(store, category_slug):
     return category
 
 
-def _category_with_same_name(store, name, slug):
+def _category_with_same_name(store, name, slug, exclude_id=None):
     normalized = " ".join((name or "").split()).casefold()
-    for category in Category.objects.filter(store_id=store.id).only("name", "slug"):
+    categories = Category.objects.filter(store_id=store.id)
+    if exclude_id is not None:
+        categories = categories.exclude(pk=exclude_id)
+    for category in categories.only("name", "slug"):
         if category.slug == slug:
             return category
         if " ".join((category.name or "").split()).casefold() == normalized:
@@ -79,8 +82,8 @@ def _category_with_same_name(store, name, slug):
     return None
 
 
-def _require_unique_category_name(store, name, slug):
-    if _category_with_same_name(store, name, slug) is not None:
+def _require_unique_category_name(store, name, slug, exclude_id=None):
+    if _category_with_same_name(store, name, slug, exclude_id=exclude_id) is not None:
         raise CategoryNameTaken("A category with this name or slug already exists in this store.")
 
 
@@ -137,12 +140,19 @@ def create_category(
 
 
 def update_category(store, category, *, name=None, section=None):
-    """Edit a category's name or move it to another active section of its store."""
+    """Edit a category's name or move it to another active section of its store.
+
+    The name keeps the same per-store uniqueness rule as creation, ignoring the
+    category itself, so rename-in-place stays allowed.
+    """
     with transaction.atomic():
+        lock_store(store.id)
+        section_row = _active_section(store, section) if section is not None else None
         if name is not None:
+            _require_unique_category_name(store, name, category.slug, exclude_id=category.id)
             category.name = name
-        if section is not None:
-            category.section = _active_section(store, section)
+        if section_row is not None:
+            category.section = section_row
         _full_save(category)
         return category
 
