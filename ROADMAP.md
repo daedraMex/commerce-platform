@@ -516,10 +516,11 @@ aparece en Instagram.
 - **Mascota de la tienda:** el asistente de WhatsApp se presenta como la mascota de la tienda, un
   personaje con nombre y personalidad, no como una persona ni como un "asistente" genérico
   (ADR-0041). En nuestro negocio hay una sola tienda, Chirgo Store, con un solo número de WhatsApp
-  (ADR-0042): Timmy, el gato, es la mascota principal de Chirgo y cada sección tiene a uno de sus
-  amigos como mascota propia (nombres y personalidades por definir). Con el mensaje precargado
-  "Hola, vengo de <sección>", el agente responde como la mascota de esa sección; si la clienta
-  escribe sin sección, responde Timmy. La clienta escribe sin presión, a cualquier hora y a su ritmo. Se
+  (ADR-0042): Timmy, el gato, es la mascota de Chirgo y contesta todas las conversaciones, venga
+  la clienta de la sección que venga; el mensaje precargado "Hola, vengo de <sección>" solo le
+  dice qué busca. Cada sección tiene a uno de sus amigos como personaje de sección, que aparece en
+  su página pero nunca contesta: Kiko (zorrita) en Kitsune, Pistache (ranita) en Charmy, Copito
+  (pingüinito) en Abrigadita y Bolita (hámster) en Pamika; Kawaii usa al propio Timmy. La clienta escribe sin presión, a cualquier hora y a su ritmo. Se
   valida primero en Chirgo como piloto de 2–3 semanas, midiendo respuesta al primer mensaje,
   conversaciones que llegan a Apartado/Pagado y peticiones de hablar con una persona; para el
   SaaS, cada tienda tendrá su propia mascota. El asistente traspasa a una persona en horario de
