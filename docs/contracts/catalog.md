@@ -533,8 +533,8 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
     schema, and the SKU overlap with the store's other categories. A rejected schema returns
     `400` with `validation_error`.
 - `PATCH /api/v1/staff/categories/{id}/` edits a category of the request's store and
-  returns the updated `StaffCategory`. It edits only `name`, `section` and `options`: any
-  other field in the body (`sku_code`, `shape`, `label_format`, `attributes`, `slug`)
+  returns the updated `StaffCategory`. It edits only `name` and `section`: any other
+  field in the body (`sku_code`, `shape`, `label_format`, `attributes`, `options`, `slug`)
   returns `400` with code `validation_error`. It can move the category to another active
   section of the same store by setting `section` to that section's slug; its products
   follow the category to the new section because a product's section is derived, never
@@ -543,12 +543,8 @@ Staff create and edit products from Quetzal through store-scoped endpoints guard
   name keeps the per-store uniqueness rule of creation: renaming a category to the name
   of another category in the same store returns `400` with the stable code
   `category_name_taken` and changes nothing, while renaming it to its own current name
-  stays allowed. Sending `options` replaces the category's option schema: the model
-  validates the new schema and re-checks every existing variant (inactive variants
-  included), and changing the `pieces` of a `presentation` value that at least one
-  variant uses returns `400` `validation_error` naming the value code, both piece counts
-  and a variant SKU, and saying to add a new value instead (see `catalog.presentation`).
-  Editing a category needs the owner-only `catalog.manage_categories` permission.
+  stays allowed. Editing a category needs the owner-only `catalog.manage_categories`
+  permission.
 - `GET /api/v1/staff/suppliers/` returns the store's active suppliers as `id` and `name`
   in name order, for the entry screen's supplier selector. It never returns another
   store's suppliers.

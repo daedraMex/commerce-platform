@@ -1,11 +1,9 @@
-from decimal import Decimal
-
 import pytest
 from django.contrib.auth import get_user_model
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.accounts.services import grant_membership
-from apps.catalog.models import Category, Product, ProductVariant
+from apps.catalog.models import Category
 from apps.stores.models import Store
 from tests.api.helpers import assert_problem_details
 from tests.sections import ensure_section
@@ -366,7 +364,7 @@ def test_invalid_attribute_schema_is_rejected(client, home, user):
     assert not Category.objects.filter(store=home).exists()
 
 
-def test_patch_changing_pieces_of_a_used_presentation_value_is_rejected(client, home, user):
+def test_patch_rejects_options_and_keeps_the_category_unchanged(client, home, user):
     grant_membership(user=user, store=home, role_name="owner")
     category = make_category(
         home,
@@ -375,18 +373,6 @@ def test_patch_changing_pieces_of_a_used_presentation_value_is_rejected(client, 
         sku_code="LDS",
         option_schema=presentation_options(),
         shape=Category.Shape.CONTOUR,
-    )
-    product = Product.objects.create(
-        store=home,
-        category=category,
-        attributes={"material": "Metal"},
-    )
-    variant = ProductVariant.objects.create(
-        product=product,
-        option_values={"presentation": "DOC", "character": "TANJIRO"},
-        sku="LDS-00001-DOC-TANJIRO",
-        price=Decimal("150.00"),
-        cost=Decimal("50.00"),
     )
 
     response = patch_category(
@@ -396,44 +382,6 @@ def test_patch_changing_pieces_of_a_used_presentation_value_is_rejected(client, 
         {"options": presentation_options(doc_pieces=6)},
     )
 
-    body = assert_problem_details(response, status=400, code="validation_error")
-    details = " ".join(error["detail"] for error in body["errors"])
-    assert "DOC" in details
-    assert "12" in details
-    assert "6" in details
-    assert variant.sku in details
-    assert "Add a new value instead" in details
+    assert_problem_details(response, status=400, code="validation_error")
     category.refresh_from_db()
     assert category.option_schema == presentation_options()
-
-
-def test_patch_changes_an_unused_presentation_value_and_adds_a_new_one(client, home, user):
-    grant_membership(user=user, store=home, role_name="owner")
-    category = make_category(
-        home,
-        name="Llavero Demon Slayer",
-        slug="llavero-demon-slayer",
-        sku_code="LDS",
-        option_schema=presentation_options(),
-        shape=Category.Shape.CONTOUR,
-    )
-    product = Product.objects.create(
-        store=home,
-        category=category,
-        attributes={"material": "Metal"},
-    )
-    ProductVariant.objects.create(
-        product=product,
-        option_values={"presentation": "PZA", "character": "TANJIRO"},
-        sku="LDS-00001-PZA-TANJIRO",
-        price=Decimal("30.00"),
-        cost=Decimal("10.00"),
-    )
-    new_options = presentation_options(doc_pieces=6)
-    new_options[0]["values"].append({"code": "MED", "label": "Medium pack", "pieces": 6})
-
-    response = patch_category(client, user, category.id, {"options": new_options})
-
-    assert response.status_code == 200
-    category.refresh_from_db()
-    assert category.option_schema == new_options
