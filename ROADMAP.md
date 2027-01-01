@@ -519,7 +519,7 @@ aparece en Instagram.
   (ADR-0042): Timmy, el gato, es la mascota de Chirgo y contesta todas las conversaciones, venga
   la clienta de la sección que venga; el mensaje precargado "Hola, vengo de <sección>" solo le
   dice qué busca. Cada sección tiene a uno de sus amigos como personaje de sección, que aparece en
-  su página pero nunca contesta: Kiko (zorrita) en Kitsune, Pistache (ranita) en Charmy, Copito
+  su página pero nunca contesta: Kiko (zorrita) en Kitsune, Pistache (osito) en Charmy, Copito
   (pingüinito) en Abrigadita y Bolita (hámster) en Pamika; Kawaii usa al propio Timmy. La clienta escribe sin presión, a cualquier hora y a su ritmo. Se
   valida primero en Chirgo como piloto de 2–3 semanas, midiendo respuesta al primer mensaje,
   conversaciones que llegan a Apartado/Pagado y peticiones de hablar con una persona; para el
