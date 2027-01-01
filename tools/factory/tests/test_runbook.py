@@ -180,6 +180,7 @@ def test_runbook_documents_the_final_sudoers_file_exactly():
         "/usr/bin/cat, /usr/bin/test, "
         "/srv/factory/worktrees/*/backend/scripts/check.sh, "
         "/srv/factory/worktrees/*/web/console/scripts/check.sh, "
+        "/srv/factory/worktrees/*/web/storefront/scripts/check.sh, "
         "/usr/bin/rm -rf /srv/factory/worktrees/*, "
         "/usr/bin/rm -rf /srv/factory/agent-homes/*, "
         "/usr/bin/pkill -KILL -u factory-agent, "
