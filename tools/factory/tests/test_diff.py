@@ -71,6 +71,7 @@ def test_is_protected_path_covers_the_guarded_files_and_dirs():
         "opencode.factory.json",
         "web/opencode.json",
         "web/console/scripts/check.sh",
+        "web/storefront/scripts/check.sh",
         "backend/tests/conftest.py",
         "backend/tests/integration/conftest.py",
     ]
@@ -80,6 +81,7 @@ def test_is_protected_path_covers_the_guarded_files_and_dirs():
 def test_is_protected_path_allows_normal_code():
     assert not is_protected_path("backend/apps/catalog/models.py")
     assert not is_protected_path("web/console/src/app/page.tsx")
+    assert not is_protected_path("web/storefront/src/app/page.tsx")
 
 
 def test_touches_protected_paths_ignores_nothing_normal():

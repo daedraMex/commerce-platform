@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from factory.areas import AREAS, BACKEND, CONSOLE
+from factory.areas import AREAS, BACKEND, CONSOLE, STOREFRONT
 from factory.git import (
     BOT_COMMIT_NAME,
     Git,
@@ -430,9 +430,11 @@ def test_check_runs_every_selected_area_in_labeled_output(tmp_path):
     worktree = tmp_path
     write_script(worktree, BACKEND)
     write_script(worktree, CONSOLE)
+    write_script(worktree, STOREFRONT)
     results = [
         CommandResult(exit_code=0, stdout="backend ok", stderr=""),
         CommandResult(exit_code=0, stdout="console ok", stderr=""),
+        CommandResult(exit_code=0, stdout="storefront ok", stderr=""),
     ]
     run = SequenceRun(results)
 
@@ -441,11 +443,13 @@ def test_check_runs_every_selected_area_in_labeled_output(tmp_path):
     assert result.passed is True
     assert result.failed_areas == ()
     assert result.checked_areas == AREAS
-    assert len(run.calls) == 2
+    assert len(run.calls) == 3
     assert "=== backend (backend/scripts/check.sh) ===" in result.output
     assert "=== console (web/console/scripts/check.sh) ===" in result.output
+    assert "=== storefront (web/storefront/scripts/check.sh) ===" in result.output
     assert "backend ok" in result.output
     assert "console ok" in result.output
+    assert "storefront ok" in result.output
 
 
 def test_check_fails_when_any_area_fails_and_names_the_failing_area(tmp_path):

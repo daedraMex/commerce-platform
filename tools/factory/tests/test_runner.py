@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from factory.areas import CONSOLE
+from factory.areas import CONSOLE, STOREFRONT
 from factory.runner import (
     TEST_SETTINGS,
     AgentRunner,
@@ -107,6 +107,29 @@ def test_console_check_env_adds_ci_and_the_playwright_browser_path():
         agent_user="factory-agent",
         agent_home="/home/factory-agent",
         area=CONSOLE,
+    )
+
+    assert env == {
+        "PATH": "/usr/local/bin:/usr/bin",
+        "HOME": "/home/factory-agent",
+        "LANG": "C",
+        "CI": "true",
+        "PLAYWRIGHT_BROWSERS_PATH": "/home/factory-agent/.cache/ms-playwright",
+    }
+
+
+def test_storefront_check_env_adds_ci_and_the_playwright_browser_path():
+    env = build_check_env(
+        {
+            "PATH": "/usr/local/bin:/usr/bin",
+            "HOME": "/home/factory",
+            "LANG": "C",
+            "DATABASE_URL": "postgres://db",
+            "DEEPSEEK_API_KEY": "dk-123",
+        },
+        agent_user="factory-agent",
+        agent_home="/home/factory-agent",
+        area=STOREFRONT,
     )
 
     assert env == {

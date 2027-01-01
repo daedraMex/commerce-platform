@@ -23,6 +23,7 @@
       "backend/scripts/*": "deny",
       "backend/tests/architecture/*": "deny",
       "web/console/scripts/*": "deny",
+      "web/storefront/scripts/*": "deny",
       ".opencode/*": "deny",
       "*conftest.py": "deny",
       "*.importlinter": "deny",

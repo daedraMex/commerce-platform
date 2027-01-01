@@ -96,11 +96,11 @@ Run these once, as the admin user unless a step says `factory`.
     Defaults:factory !log_allowed
     Defaults>factory-agent umask=0007
     Defaults>factory-agent umask_override
-    factory ALL=(factory-agent) NOPASSWD:SETENV: /usr/bin/opencode, /usr/bin/cat, /usr/bin/test, /srv/factory/worktrees/*/backend/scripts/check.sh, /srv/factory/worktrees/*/web/console/scripts/check.sh, /usr/bin/rm -rf /srv/factory/worktrees/*, /usr/bin/rm -rf /srv/factory/agent-homes/*, /usr/bin/pkill -KILL -u factory-agent, NOSETENV: /usr/local/lib/factory/cleanup-probe /srv/factory/worktrees/*
+    factory ALL=(factory-agent) NOPASSWD:SETENV: /usr/bin/opencode, /usr/bin/cat, /usr/bin/test, /srv/factory/worktrees/*/backend/scripts/check.sh, /srv/factory/worktrees/*/web/console/scripts/check.sh, /srv/factory/worktrees/*/web/storefront/scripts/check.sh, /usr/bin/rm -rf /srv/factory/worktrees/*, /usr/bin/rm -rf /srv/factory/agent-homes/*, /usr/bin/pkill -KILL -u factory-agent, NOSETENV: /usr/local/lib/factory/cleanup-probe /srv/factory/worktrees/*
     ```
 
     The file lives at `/etc/sudoers.d/factory-agent`. Sudo's `*` does not
-    cross `/` in a command's path, so the two check-script globs match one
+    cross `/` in a command's path, so the three check-script globs match one
     flat worktree directory. In arguments it does: the `rm -rf` globs also
     match a second path after a space. The code validates every cleanup path
     itself, and only `factory` can use these rules: a sudoers glob is not a
@@ -455,6 +455,17 @@ Run these once, as the admin user unless a step says `factory`.
     ```bash
     systemctl --user daemon-reload && systemctl --user restart factory.timer
     ```
+    User units do not wait for `network-online.target`: that target belongs to
+    the system manager, not the user manager running these units, so the
+    `After=`/`Wants=` lines in `factory.service` have no effect there. A
+    `Persistent=true` timer can therefore start `factory.service` right after
+    boot, before the network is ready, when `github.com` fails to resolve. To
+    cover that, a run waits at startup—before taking the run lock and before
+    any GitHub or attempt work—probing resolution of `github.com` every 5
+    seconds for up to a fixed 5 minutes (not configurable). If `github.com`
+    resolves during the wait the run continues silently; if the 5 minutes run
+    out it fails with the usual Telegram failure message. The wait never
+    writes `attempts.log` and consumes no daily cap.
 
 12. **Protect `main`.** `.github/CODEOWNERS` contains `* @daedraMex`. On
     GitHub, two rulesets target the default branch (ADR-0032):
@@ -533,11 +544,17 @@ To upgrade an existing machine to this version:
     crontab or `at` job, disable lingering), then `uv run --locked factory
     preflight` as `factory`. Until then every preflight stops at "verify agent
     scheduling" with the fix for the first problem.
+11. Storefront area (#424), as admin: add
+    `/srv/factory/worktrees/*/web/storefront/scripts/check.sh` after the console
+    entry of the rule in `/etc/sudoers.d/factory-agent` (the file in the setup
+    steps), then validate it with `sudo visudo -c`. Until then every preflight
+    stops with `storefront: exit 1 after 0s`, because sudo refuses the script.
 
 ## Updating the factory
 
 One factory runs at a time (#233). Every run and every `factory preflight`
-takes an exclusive lock on `state/run.lock` right after reading its settings; a
+waits for `github.com` to resolve and then takes an exclusive lock on
+`state/run.lock` right after reading its settings; a
 second one stops at once with `another factory run is in progress: pid N, run
 since <time>`, sends nothing to Telegram, and exits 0 for the hourly run (the run
 in progress does the hour's work) or 1 for a manual preflight. So a preflight by
@@ -840,11 +857,12 @@ unreachable" as before.
   the PR pass and says the owner reviewed that head herself. Make `Evidence` a
   required check on `main` and create the `evidence-manual` label once.
 - **Areas.** Each ticket's changed files select its check areas: `backend/**`
-  runs `backend/scripts/check.sh`, and `web/console/**` or `packages/**` runs
-  `web/console/scripts/check.sh` (so a backend ticket that refreshes
-  `packages/api-client/openapi.json` runs both). A docs-only ticket runs every
-  area, and an area whose script is absent is skipped and logged rather than
-  failed.
+  runs `backend/scripts/check.sh`, `web/console/**` runs
+  `web/console/scripts/check.sh`, `web/storefront/**` runs
+  `web/storefront/scripts/check.sh`, and `packages/**` runs both web checks (so a
+  backend ticket that refreshes `packages/api-client/openapi.json` runs all
+  three). A docs-only ticket runs every area, and an area whose script is absent
+  is skipped and logged rather than failed.
 - **Fix loop.** Before pushing, the factory runs every selected area's
   `scripts/check.sh` in the worktree **as `factory-agent`**, sequentially, each
   in its own process group with its own timeout, with only that area's env
@@ -892,7 +910,8 @@ unreachable" as before.
 - **Protected paths.** Before the pre-PR review and again before pushing, the
   factory inspects the diff. If it touches `.github/`, `tools/factory/`,
   `backend/scripts/`, `backend/tests/architecture/`, `web/console/scripts/`,
-  `.opencode/`, `docs/adr/`, `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`,
+  `web/storefront/scripts/`, `.opencode/`, `docs/adr/`, `AGENTS.md`, `CLAUDE.md`,
+  `REVIEW.md`,
   `.pre-commit-config.yaml`, any `opencode*.json[c]`, any `conftest.py`, any
   backend check configuration that outranks `pyproject.toml` (`pytest.toml`,
   `.pytest.toml`, `pytest.ini`, `.pytest.ini`, `setup.cfg`, `tox.ini`,
