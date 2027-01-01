@@ -81,3 +81,49 @@ def test_malformed_ledger_lines_are_ignored(tmp_path):
     ledger.path.write_text("not a timestamp\n\n")
 
     assert ledger.count_today() == 0
+
+
+def test_an_unclosed_started_line_is_an_orphan(tmp_path):
+    now = datetime(2026, 11, 10, 10, 0, tzinfo=MEXICO_CITY)
+    ledger = AttemptLedger(tmp_path / "state", clock=lambda: now)
+
+    ledger.record_started(7, started_at=now)
+
+    [orphan] = ledger.orphaned_attempts()
+    assert orphan.ticket_number == 7
+    assert orphan.started_at == now
+
+
+def test_an_outcome_closes_the_started_line(tmp_path):
+    now = datetime(2026, 11, 10, 10, 0, tzinfo=MEXICO_CITY)
+    ledger = AttemptLedger(tmp_path / "state", clock=lambda: now)
+
+    ledger.record_started(7, started_at=now)
+    ledger.record_outcome(7, "ok", finished_at=now)
+
+    assert ledger.orphaned_attempts() == ()
+
+
+def test_recording_interrupted_closes_the_orphan_and_still_counts_today(tmp_path):
+    now = datetime(2026, 11, 10, 10, 0, tzinfo=MEXICO_CITY)
+    ledger = AttemptLedger(tmp_path / "state", clock=lambda: now)
+
+    ledger.record_started(7, started_at=now)
+    ledger.record_interrupted(7, finished_at=now)
+
+    assert ledger.orphaned_attempts() == ()
+    assert ledger.count_today() == 1
+    assert ledger.path.read_text().splitlines()[1].split("\t")[2] == "interrupted"
+
+
+def test_only_the_attempt_without_a_later_outcome_is_an_orphan(tmp_path):
+    now = datetime(2026, 11, 10, 10, 0, tzinfo=MEXICO_CITY)
+    ledger = AttemptLedger(tmp_path / "state", clock=lambda: now)
+
+    ledger.record_started(7, started_at=now)
+    ledger.record_outcome(7, "stuck", finished_at=now)
+    later = datetime(2026, 11, 10, 11, 0, tzinfo=MEXICO_CITY)
+    ledger.record_started(7, started_at=later)
+
+    [orphan] = ledger.orphaned_attempts()
+    assert orphan.started_at == later
