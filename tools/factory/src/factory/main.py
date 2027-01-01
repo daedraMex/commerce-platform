@@ -28,6 +28,7 @@ from .model_health import REVIEWER_FAILURE_ALERT_AT, ReviewerFailures
 from .models import STRONG_MODEL_LABEL, select_model
 from .network import wait_for_network
 from .notify import (
+    InterruptedAttemptInfo,
     Notifier,
     NullNotifier,
     PrReadyInfo,
@@ -153,6 +154,7 @@ class Factory:
         self.reviewer_failures = reviewer_failures or ReviewerFailures(settings.state_dir)
 
     def run(self) -> list[TicketResult]:
+        self._reconcile_interrupted_attempts()
         gate = self.limit_gate
         limits = gate.limits()
         if limits.paused_for is not None:
@@ -174,14 +176,18 @@ class Factory:
         tickets = self.run_preflight(token=token)
         held = self._retry_held_labels(token)
         if review_fix is not None:
-            self.review_attempts.record_attempted(review_fix.review_id)
-            return [
-                self._execute(
-                    review_fix.ticket,
-                    lambda: self._run_review_fix(review_fix),
-                    f"#{review_fix.ticket.number} review on PR #{review_fix.pr_number}",
-                )
-            ]
+            try:
+                return [
+                    self._execute(
+                        review_fix.ticket,
+                        lambda: self._run_review_fix(review_fix),
+                        f"#{review_fix.ticket.number} review on PR #{review_fix.pr_number}",
+                    )
+                ]
+            finally:
+                # Only a finished attempt is recorded; a killed run leaves the id
+                # absent so the review fix is retried on the next run (#425).
+                self.review_attempts.record_attempted(review_fix.review_id)
         results: list[TicketResult] = []
         eligible = [t for t in tickets if t.number not in held]
         _log_contract_skips(eligible)
@@ -195,6 +201,24 @@ class Factory:
             if not result.ok and not result.closed:
                 break
         return results
+
+    def _reconcile_interrupted_attempts(self) -> None:
+        """Close attempts a killed run left open, after Telegram accepts each notice."""
+        for orphan in self.ledger.orphaned_attempts():
+            info = InterruptedAttemptInfo(
+                ticket_number=orphan.ticket_number,
+                started_at=orphan.started_at.isoformat(timespec="seconds"),
+                log_path=str(self.settings.logs_dir / f"{orphan.ticket_number}.log"),
+            )
+            try:
+                self.notifier.send_interrupted(info)
+            except Exception as exc:
+                print(
+                    f"#{orphan.ticket_number} interrupted attempt not closed: {short_error(exc)}",
+                    file=sys.stderr,
+                )
+                continue
+            self.ledger.record_interrupted(orphan.ticket_number, finished_at=self.ledger.now())
 
     def _retry_held_labels(self, token: str | None) -> frozenset[int]:
         """Retry needs-decision on held tickets; return every ticket held at the start.

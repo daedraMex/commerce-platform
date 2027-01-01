@@ -3,14 +3,18 @@
 A ``started`` line is written before the agent runs, then an outcome line after
 it finishes. The daily cap counts only ``started`` lines whose date is today in
 America/Mexico_City, so a run killed by systemd, a reboot or SIGTERM still
-consumes daily budget. The file lives in the factory's state directory, which
-the agent user cannot read.
+consumes daily budget. A killed run leaves a ``started`` line without an
+outcome; the next run closes it with ``interrupted`` after notifying Telegram.
+The file lives in the factory's state directory, which the agent user cannot
+read.
 """
 
 from __future__ import annotations
 
 import os
+from collections import deque
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -18,10 +22,17 @@ from zoneinfo import ZoneInfo
 MEXICO_CITY = ZoneInfo("America/Mexico_City")
 LEDGER_FILE = "attempts.log"
 STARTED = "started"
+INTERRUPTED = "interrupted"
 
 
 def _now() -> datetime:
     return datetime.now(MEXICO_CITY)
+
+
+@dataclass(frozen=True)
+class OrphanedAttempt:
+    ticket_number: int
+    started_at: datetime
 
 
 class AttemptLedger:
@@ -59,6 +70,38 @@ class AttemptLedger:
     def record_outcome(self, ticket_number: int, outcome: str, *, finished_at: datetime) -> None:
         self._append(ticket_number, outcome, at=finished_at)
 
+    def record_interrupted(self, ticket_number: int, *, finished_at: datetime) -> None:
+        self.record_outcome(ticket_number, INTERRUPTED, finished_at=finished_at)
+
+    def orphaned_attempts(self) -> tuple[OrphanedAttempt, ...]:
+        """Every ``started`` line with no later outcome for its ticket."""
+        if not self.path.exists():
+            return ()
+        pending: dict[int, deque[datetime]] = {}
+        for line in self.path.read_text().splitlines():
+            fields = _parse_line(line)
+            if fields is None:
+                continue
+            at, ticket_field, outcome = fields
+            ticket_number = _parse_ticket(ticket_field)
+            if ticket_number is None:
+                continue
+            if outcome == STARTED:
+                pending.setdefault(ticket_number, deque()).append(at)
+            else:
+                queue = pending.get(ticket_number)
+                if queue:
+                    queue.pop()
+                    if not queue:
+                        del pending[ticket_number]
+        orphans = [
+            OrphanedAttempt(ticket_number, started_at)
+            for ticket_number, queue in pending.items()
+            for started_at in queue
+        ]
+        orphans.sort(key=lambda orphan: orphan.started_at)
+        return tuple(orphans)
+
     def _append(self, ticket_number: int, outcome: str, *, at: datetime) -> None:
         timestamp = at
         if timestamp.tzinfo is None:
@@ -73,6 +116,15 @@ class AttemptLedger:
     def _ensure_state_dir(self) -> None:
         self.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.state_dir, 0o700)
+
+
+def _parse_ticket(field: str) -> int | None:
+    if not field.startswith("#"):
+        return None
+    digits = field[1:]
+    if not digits.isdigit():
+        return None
+    return int(digits)
 
 
 def _parse_line(line: str) -> tuple[datetime, str, str] | None:
