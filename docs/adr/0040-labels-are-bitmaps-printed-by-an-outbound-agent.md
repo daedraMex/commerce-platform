@@ -27,3 +27,28 @@ The two label formats have their own QR specification: the 63x22 mm keychain tag
 - A store's agent token is a secret, hashed in the database and shown once when created; the shop computer never accepts an inbound connection.
 - Phase 5c's receipt and Phase 6b's shipping label use the same agent with their own printer roles; only product labels are implemented in Phase 4c.
 - The agent test command exists for a GitHub Actions job, but the workflow file is changed by a human pull request because `.github/` is a protected path.
+
+## Amendment (2027-01-01)
+
+Chirgo uses two label printers, each with a fixed roll, never one printer that swaps
+rolls. The printer role is the roll: `product_label` (tspl, 203 dpi) carries only
+`label_2x1`, and a new role `keychain_label` (tspl, 203 dpi) carries only
+`keychain_tag_63x22`. Before this amendment `product_label` carried both media, so a
+queued job of the other size could be printed on the wrong roll.
+
+The backend picks the role of each print job from its media: a keychain-tag piece goes
+to `keychain_label`, and every pack and every `standard_2x1` piece goes to
+`product_label`. The role-to-media mapping is a domain rule, not a convention: the
+label job derives its role from its media, and a claim that finds a job whose media is
+not its role's media marks that job `failed` with the error code `role_media_mismatch`
+and keeps looking for the next valid job of that role; the agent's own media check
+stays as a second guard.
+
+Each role has its own heartbeat and offline state, so a missing printer never blocks the
+other role's jobs and never prints them on the other printer. The print agent only adds
+the new role to its known roles; one printer per role stays, and loading the agent
+config fails if a profile's media is not the one media of its role.
+`print-agent calibrate` drops `--media`, since a role has exactly one roll. Staff read
+both roles' online state from a store-scoped endpoint; the Quetzal screen that shows it
+is built from its Figma frames (ADR-0043). The label link forms, the two label formats
+and the no-price rule (ADR-0035, ADR-0038) do not change.
