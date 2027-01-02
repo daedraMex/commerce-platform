@@ -121,7 +121,7 @@ export function GroupProductPicker({
               type="checkbox"
               checked={onlyMissing}
               onChange={(event) => setOnlyMissing(event.target.checked)}
-              className="size-4 accent-[var(--accent)]"
+              className="size-4 accent-[var(--primary)]"
             />
             <span>{t("onlyMissing")}</span>
           </label>
@@ -146,7 +146,7 @@ export function GroupProductPicker({
                     type="button"
                     onClick={() => onRemove(id)}
                     aria-label={t("groupRemoveSelected", { name })}
-                    className="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent"
+                    className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
                   >
                     <span className="font-mono text-[10px] opacity-60">
                       {index + 1}
@@ -200,7 +200,7 @@ export function GroupProductPicker({
                   className={cn(
                     "relative flex h-full cursor-pointer flex-col overflow-hidden rounded-lg border bg-background transition-colors",
                     isSelected
-                      ? "border-accent ring-1 ring-accent/30"
+                      ? "border-primary ring-1 ring-primary/30"
                       : "border-border hover:bg-foreground/5",
                   )}
                 >
@@ -211,7 +211,7 @@ export function GroupProductPicker({
                     aria-label={t("groupSelectProduct", {
                       name: product.name,
                     })}
-                    className="absolute left-2 top-2 z-10 size-5 accent-[var(--accent)]"
+                    className="absolute left-2 top-2 z-10 size-5 accent-[var(--primary)]"
                   />
                   <div className="relative aspect-square w-full overflow-hidden bg-foreground/5">
                     {image ? (
@@ -232,7 +232,7 @@ export function GroupProductPicker({
                       </div>
                     )}
                     {isSelected ? (
-                      <span className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-accent text-accent-foreground shadow">
+                      <span className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow">
                         <Check aria-hidden="true" className="size-4" />
                       </span>
                     ) : null}

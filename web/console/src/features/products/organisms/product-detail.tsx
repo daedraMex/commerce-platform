@@ -159,7 +159,7 @@ export function ProductDetail({ store, productId }: ProductDetailProps) {
           <p
             className={
               item.is_active
-                ? "mt-1 inline-block rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-medium text-accent"
+                ? "mt-1 inline-block rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-medium text-primary"
                 : "mt-1 inline-block rounded bg-foreground/10 px-1.5 py-0.5 text-[11px] font-medium text-foreground/60"
             }
           >
@@ -187,14 +187,14 @@ export function ProductDetail({ store, productId }: ProductDetailProps) {
               {t("publishNeedsCover")}{" "}
               <Link
                 href={`${storeHref(store, "photos")}/new?product=${item.id}`}
-                className="font-medium text-accent underline"
+                className="font-medium text-primary underline"
               >
                 {t("takeCoverPhoto")}
               </Link>
             </p>
           ) : null}
           {publicationMessage ? (
-            <p role="status" className="mt-2 text-sm text-accent">
+            <p role="status" className="mt-2 text-sm text-primary">
               {publicationMessage}
             </p>
           ) : null}

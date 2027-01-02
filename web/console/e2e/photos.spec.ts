@@ -152,6 +152,11 @@ test("crops a group photo to 4:5, selects products in order and manages links", 
   const frame = page.getByTestId("crop-frame");
   await expect(frame).toHaveAttribute("data-shape", "group");
   await expect(frame).toHaveAttribute("data-crop-width", /\d/);
+  const borderColor = await frame.evaluate(
+    (element) => getComputedStyle(element).borderTopColor,
+  );
+  expect(borderColor).toBe("rgb(137, 153, 198)");
+  expect(borderColor).not.toBe("rgb(241, 244, 249)");
 
   const initialCrop = {
     x: Number(await frame.getAttribute("data-crop-x")),
@@ -397,14 +402,14 @@ test("edits one photo with pointer corners, uploads it and approves it", async (
 
   const card = page.getByTestId("photo-submission-card");
   await expect(card).toHaveAttribute("data-state", "approved");
-  await expect(card).toHaveClass(/border-accent/);
+  await expect(card).toHaveClass(/border-primary/);
   await attachScreenshot(page, testInfo, "photo-approved.png");
 
   await page.getByRole("button", { name: "Quitar del carrusel" }).click();
   await expect(page.getByTestId("photo-state-label")).toHaveText("En espera");
   await expect(page).toHaveURL(/\/anime\/photos\/new\?product=13$/);
   await expect(card).toHaveAttribute("data-state", "pending");
-  await expect(card).not.toHaveClass(/border-accent/);
+  await expect(card).not.toHaveClass(/border-primary/);
 });
 
 test("redoes a failed photo and shows it processing again", async ({

@@ -475,7 +475,7 @@ export function GroupPhotoFlow({ store }: GroupPhotoFlowProps) {
             ) : null}
 
             {notice ? (
-              <p role="status" className="text-xs font-medium text-accent">
+              <p role="status" className="text-xs font-medium text-primary">
                 {notice}
               </p>
             ) : null}

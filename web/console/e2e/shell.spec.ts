@@ -42,12 +42,12 @@ test("switches store by changing only the URL segment", async ({
   await expect(page.getByRole("heading", { name: "Fotos" })).toBeVisible();
   await expect(page.getByLabel("Tienda")).toHaveValue("home");
 
-  const accent = await page
+  const brand = await page
     .locator("[data-console-shell]")
     .evaluate((element) =>
-      getComputedStyle(element).getPropertyValue("--accent").trim(),
+      getComputedStyle(element).getPropertyValue("--brand").trim(),
     );
-  expect(accent).toBe("#0ea5e9");
+  expect(brand).toBe("#8999c6");
 
   await attachScreenshot(page, testInfo, "switched-store.png");
 });

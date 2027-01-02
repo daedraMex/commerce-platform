@@ -19,7 +19,7 @@ export function ProductCard({ store, product }: ProductCardProps) {
   return (
     <Link
       href={individualPhotoHref(store, product.id)}
-      className="flex items-center gap-3 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      className="flex items-center gap-3 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
     >
       <div className="relative size-20 shrink-0 overflow-hidden rounded-md bg-foreground/5">
         {image ? (
@@ -49,7 +49,7 @@ export function ProductCard({ store, product }: ProductCardProps) {
           className={
             image
               ? "mt-1 inline-block rounded bg-foreground/5 px-1.5 py-0.5 text-[11px] font-medium text-foreground/60"
-              : "mt-1 inline-block rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-medium text-accent"
+              : "mt-1 inline-block rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-medium text-primary"
           }
         >
           {image ? t("hasMainImage") : t("needsMainImage")}
