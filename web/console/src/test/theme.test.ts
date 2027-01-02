@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_ACCENT,
   THEME_STORAGE_KEY,
-  accentColor,
-  accentForeground,
   applyThemeToDocument,
   parseThemePreference,
   resolveTheme,
@@ -45,26 +42,7 @@ describe("applyThemeToDocument", () => {
   });
 });
 
-describe("accent color", () => {
-  it("normalizes a valid six-digit hex color", () => {
-    expect(accentColor("#4F46E5")).toBe("#4f46e5");
-    expect(accentColor("#0EA5E9")).toBe("#0ea5e9");
-  });
-
-  it("falls back for missing or invalid values", () => {
-    expect(accentColor(undefined)).toBe(DEFAULT_ACCENT);
-    expect(accentColor("red")).toBe(DEFAULT_ACCENT);
-    expect(accentColor("#fff")).toBe(DEFAULT_ACCENT);
-    expect(accentColor("#4f46e5; background: red")).toBe(DEFAULT_ACCENT);
-  });
-
-  it("picks a readable foreground", () => {
-    expect(accentForeground("#ffffff")).toBe("#000000");
-    expect(accentForeground("#000000")).toBe("#ffffff");
-    expect(accentForeground("#4f46e5")).toBe("#ffffff");
-    expect(accentForeground("#0ea5e9")).toBe("#000000");
-  });
-
+describe("theme storage", () => {
   it("uses the persisted preference key", () => {
     expect(THEME_STORAGE_KEY).toBe("quetzal_theme");
   });

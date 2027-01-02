@@ -397,7 +397,7 @@ function EditProductFields({ store, product, category }: EditProductFieldsProps)
         </fieldset>
 
         {message ? (
-          <p role="status" className="text-sm text-accent">
+          <p role="status" className="text-sm text-primary">
             {message}
           </p>
         ) : null}

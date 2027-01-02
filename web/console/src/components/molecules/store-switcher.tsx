@@ -37,7 +37,7 @@ export function StoreSwitcher({ store, memberships }: StoreSwitcherProps) {
       <span className="sr-only">{t("label")}</span>
       <select
         aria-label={t("label")}
-        className="h-9 max-w-40 rounded-md border border-accent bg-background px-2 text-sm font-medium"
+        className="h-9 max-w-40 rounded-md border border-primary bg-background px-2 text-sm font-medium"
         value={store}
         onChange={(event) => onChange(event.target.value)}
       >
