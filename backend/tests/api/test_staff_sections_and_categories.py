@@ -309,8 +309,8 @@ def test_staff_patch_rejects_fields_other_than_name_and_section(client, home, us
         ("sku_code", "NEW"),
         ("shape", "contour"),
         ("label_format", "keychain_tag"),
-        ("options", []),
         ("attributes", []),
+        ("options", []),
         ("slug", "otro"),
     ):
         response = patch_category(client, user, category.id, {field: value})

@@ -222,6 +222,38 @@ def test_a_sku_code_used_by_a_variant_can_never_change(tmp_path):
     assert frazada.sku_code == "FRZ"
 
 
+def test_changing_pieces_of_a_presentation_value_used_by_a_variant_is_rejected(tmp_path):
+    home = make_store()
+    keychain = category(
+        slug="llavero",
+        name="Llavero",
+        sku_code="LDS",
+        shape="contour",
+        label_format="keychain_tag",
+        option_schema=keychain_options(),
+    )
+    run_load(store="home", file=str(write_definition(tmp_path, definition(keychain))))
+    llavero = Category.objects.get(store=home, slug="llavero")
+    make_variant(
+        home,
+        llavero,
+        option_values={"presentation": "DOC", "character": "TANJIRO"},
+    )
+    changed_options = keychain_options()
+    changed_options[0]["values"][1] = {"code": "DOC", "label": "Dozen", "pieces": 6}
+    path = write_definition(
+        tmp_path,
+        definition({**keychain, "option_schema": changed_options}),
+        filename="changed.json",
+    )
+
+    with pytest.raises(CommandError, match="DOC"):
+        run_load(store="home", file=str(path))
+
+    llavero.refresh_from_db()
+    assert llavero.option_schema == keychain_options()
+
+
 def test_an_invalid_schema_is_rejected_clearly_and_nothing_is_written(tmp_path):
     make_store()
     broken = category(option_schema=[{"code": "size", "label": "Size", "values": []}])

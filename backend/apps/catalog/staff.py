@@ -140,7 +140,7 @@ def create_category(
 
 
 def update_category(store, category, *, name=None, section=None):
-    """Edit a category's name or move it to another active section of its store.
+    """Edit a category's name or section.
 
     The name keeps the same per-store uniqueness rule as creation, ignoring the
     category itself, so rename-in-place stays allowed.

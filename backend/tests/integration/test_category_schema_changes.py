@@ -26,6 +26,20 @@ def size_schema(*codes):
     ]
 
 
+def presentation_schema(doc_pieces=12):
+    return [
+        {
+            "code": "presentation",
+            "label": "Presentation",
+            "values": [
+                {"code": "PZA", "label": "Piece", "pieces": 1},
+                {"code": "MDC", "label": "Half dozen", "pieces": 6},
+                {"code": "DOC", "label": "Dozen", "pieces": doc_pieces},
+            ],
+        }
+    ]
+
+
 def attribute_schema(*, required=False, choices=None):
     return [
         {
@@ -206,6 +220,30 @@ def test_a_new_required_attribute_is_allowed_when_no_active_product_exists():
 
     category.refresh_from_db()
     assert category.attribute_schema[0]["required"] is True
+
+
+def test_saving_a_changed_pieces_value_used_by_an_inactive_variant_is_rejected():
+    home = make_store("home", "Home")
+    category = make_category(home, option_schema=presentation_schema())
+    product = make_product(home, category, is_active=False)
+    variant = make_variant(
+        product,
+        {"presentation": "DOC"},
+        sku="FRZ-00001-DOC",
+        is_active=False,
+    )
+
+    category.option_schema = presentation_schema(doc_pieces=6)
+
+    with pytest.raises(ValidationError) as error:
+        category.save()
+
+    assert variant.sku in str(error.value)
+    assert "DOC" in str(error.value)
+    assert "12" in str(error.value)
+    assert "6" in str(error.value)
+    category.refresh_from_db()
+    assert category.option_schema == presentation_schema()
 
 
 def test_changing_the_sku_code_is_rejected_when_a_variant_exists():

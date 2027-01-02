@@ -86,6 +86,38 @@ def post_category(client, user, body, *, store="home"):
     )
 
 
+def patch_category(client, user, category_id, body, *, store="home"):
+    return client.patch(
+        f"{STAFF_CATEGORIES_URL}{category_id}/",
+        body,
+        content_type="application/json",
+        HTTP_AUTHORIZATION=bearer(user),
+        HTTP_X_STORE=store,
+    )
+
+
+def presentation_options(doc_pieces=12):
+    return [
+        {
+            "code": "presentation",
+            "label": "Presentation",
+            "values": [
+                {"code": "PZA", "label": "Piece", "pieces": 1},
+                {"code": "MDC", "label": "Half dozen", "pieces": 6},
+                {"code": "DOC", "label": "Dozen", "pieces": doc_pieces},
+            ],
+        },
+        {
+            "code": "character",
+            "label": "Character",
+            "values": [
+                {"code": "TANJIRO", "label": "Tanjiro"},
+                {"code": "MIX", "label": "Assorted"},
+            ],
+        },
+    ]
+
+
 def category_body(**overrides):
     body = {
         "name": "Llavero Demon Slayer",
@@ -330,3 +362,26 @@ def test_invalid_attribute_schema_is_rejected(client, home, user):
 
     assert_problem_details(response, status=400, code="validation_error")
     assert not Category.objects.filter(store=home).exists()
+
+
+def test_patch_rejects_options_and_keeps_the_category_unchanged(client, home, user):
+    grant_membership(user=user, store=home, role_name="owner")
+    category = make_category(
+        home,
+        name="Llavero Demon Slayer",
+        slug="llavero-demon-slayer",
+        sku_code="LDS",
+        option_schema=presentation_options(),
+        shape=Category.Shape.CONTOUR,
+    )
+
+    response = patch_category(
+        client,
+        user,
+        category.id,
+        {"options": presentation_options(doc_pieces=6)},
+    )
+
+    assert_problem_details(response, status=400, code="validation_error")
+    category.refresh_from_db()
+    assert category.option_schema == presentation_options()
