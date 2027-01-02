@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import (
@@ -33,6 +34,8 @@ from apps.catalog.serializers import (
     CollectionSummarySerializer,
     ProductDetailSerializer,
     ProductSerializer,
+    SectionDetailSerializer,
+    SectionSerializer,
     StaffCategoryCreateSerializer,
     StaffCategorySerializer,
     StaffCategoryUpdateSerializer,
@@ -45,6 +48,7 @@ from apps.catalog.serializers import (
     StaffSupplierCreateSerializer,
     StaffSupplierSerializer,
     StaffVariantInputSerializer,
+    StoreProfileSerializer,
     VariantLookupSerializer,
 )
 from apps.catalog.staff import (
@@ -58,7 +62,14 @@ from apps.catalog.staff import (
     update_product,
     update_variant_prices,
 )
+from apps.catalog.storefront import (
+    active_variants,
+    visible_products,
+    visible_sections,
+)
+from apps.shared.domain.whatsapp import normalize_whatsapp_number
 from apps.shared.interfaces.views import StoreScopedMixin
+from apps.stores.services import get_store_by_slug
 from config.schema import problem_response
 
 STORE_HEADER_PARAMETER = OpenApiParameter(
@@ -116,6 +127,141 @@ COLLECTION_EXAMPLE = OpenApiExample(
     },
     response_only=True,
 )
+
+
+STORE_PROFILE_EXAMPLE = OpenApiExample(
+    "Store profile",
+    value={
+        "name": "Home",
+        "slug": "home",
+        "whatsapp_number": "5215512345678",
+    },
+    response_only=True,
+)
+
+SECTION_EXAMPLE = {
+    "name": "Kawaii",
+    "slug": "kawaii",
+    "description": "Stationery, stickers and notebooks.",
+    "logo_url": "https://media.example.com/brands/kawaii.png",
+    "brand_colors": {"primary": "#ff8fb1", "accent": "#fff0f5"},
+    "tiktok_url": "https://www.tiktok.com/@kawaii",
+    "instagram_url": "https://www.instagram.com/kawaii",
+}
+
+SECTION_PAGE_EXAMPLE = OpenApiExample(
+    "Kawaii section",
+    value=SECTION_EXAMPLE,
+    response_only=True,
+)
+
+SECTION_PRODUCT_EXAMPLE = {
+    "name": "Kawaii notebook",
+    "slug": "kawaii-notebook",
+    "category": {"name": "Notebook", "slug": "notebook"},
+    "section": {"name": "Kawaii", "slug": "kawaii"},
+    "attributes": [
+        {
+            "code": "material",
+            "label": "Material",
+            "type": "text",
+            "value": "Paper",
+        }
+    ],
+    "variants": [
+        {
+            "sku": "NTB-00001",
+            "options": [],
+            "price": "25.00",
+            "compare_at_price": None,
+        }
+    ],
+}
+
+SECTION_DETAIL_EXAMPLE = OpenApiExample(
+    "Kawaii section detail",
+    value={
+        **SECTION_EXAMPLE,
+        "collections": [COLLECTION_EXAMPLE.value],
+        "products": [SECTION_PRODUCT_EXAMPLE],
+    },
+    response_only=True,
+)
+
+
+@extend_schema(
+    parameters=[STORE_HEADER_PARAMETER],
+    responses={
+        200: OpenApiResponse(
+            response=StoreProfileSerializer,
+            description="The store's profile and its resolved WhatsApp number.",
+            examples=[STORE_PROFILE_EXAMPLE],
+        ),
+        **STORE_ERRORS,
+    },
+)
+class StoreProfileView(StoreScopedMixin, APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, **kwargs):
+        store = get_store_by_slug(request.store.slug)
+        if store is None:
+            raise NotFound("No active store matches the X-Store header.")
+        number = store.whatsapp_number or settings.LABEL_WHATSAPP_NUMBER
+        profile = StoreProfileSerializer(
+            {
+                "name": store.name,
+                "slug": store.slug,
+                "whatsapp_number": normalize_whatsapp_number(number) or None,
+            }
+        )
+        return Response(profile.data)
+
+
+@extend_schema(
+    parameters=[STORE_HEADER_PARAMETER],
+    responses={
+        200: OpenApiResponse(
+            response=SectionSerializer(many=True),
+            description="The store's publicly visible sections in name order.",
+            examples=[SECTION_PAGE_EXAMPLE],
+        ),
+        **STORE_ERRORS,
+    },
+)
+class SectionListView(StoreScopedMixin, generics.ListAPIView):
+    permission_classes = [AllowAny]
+    pagination_class = None
+    serializer_class = SectionSerializer
+    queryset = Section.objects.none()
+
+    def get_queryset(self):
+        return visible_sections(self.request.store.id).order_by("name")
+
+
+@extend_schema(
+    parameters=[STORE_HEADER_PARAMETER],
+    responses={
+        200: OpenApiResponse(
+            response=SectionDetailSerializer,
+            description=(
+                "One publicly visible section with its active collections containing a "
+                "publicly visible product of the section and its publicly visible products."
+            ),
+            examples=[SECTION_DETAIL_EXAMPLE],
+        ),
+        **STORE_ERRORS,
+        **problem_response(404, ("not_found", "No visible section matches this slug.")),
+    },
+)
+class SectionDetailView(StoreScopedMixin, APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request, slug, **kwargs):
+        section = visible_sections(request.store.id).filter(slug=slug).first()
+        if section is None:
+            raise NotFound("No visible section matches this slug.")
+        return Response(SectionDetailSerializer(section).data)
 
 
 @extend_schema(
@@ -178,6 +324,20 @@ CATEGORY_PARAMETER = OpenApiParameter(
     description="Only products in the category with this slug.",
 )
 
+SECTION_PARAMETER = OpenApiParameter(
+    "section",
+    location=OpenApiParameter.QUERY,
+    required=False,
+    description="Only products whose category belongs to the section with this slug.",
+    examples=[
+        OpenApiExample(
+            "Kawaii",
+            value="kawaii",
+            request_only=True,
+        )
+    ],
+)
+
 SEARCH_PARAMETER = OpenApiParameter(
     "search",
     location=OpenApiParameter.QUERY,
@@ -205,6 +365,7 @@ PRODUCT_EXAMPLE = {
     "name": "Frazada Térmica",
     "slug": "frazada-termica",
     "category": {"name": "Frazada", "slug": "frazada"},
+    "section": {"name": "Abrigadita", "slug": "abrigadita"},
     "attributes": [
         {
             "code": "material",
@@ -267,32 +428,6 @@ def main_product_images():
     )
 
 
-def active_variants():
-    """The active variants a product response returns, with their product loaded."""
-    return (
-        ProductVariant.objects.filter(is_active=True)
-        .select_related("product", "product__category")
-        .order_by("sku")
-    )
-
-
-def visible_products(store_id):
-    """Published, active products of a store with an active category and a purchasable size."""
-    return (
-        Product.objects.filter(
-            store_id=store_id,
-            is_published=True,
-            is_active=True,
-            category__is_active=True,
-            category__section__is_active=True,
-            variants__is_active=True,
-        )
-        .select_related("category")
-        .prefetch_related(Prefetch("variants", queryset=active_variants()))
-        .distinct()
-    )
-
-
 def with_active_collections(queryset, store_id):
     """Prefetch the store's active collections that a product detail returns."""
     memberships = CollectionProduct.objects.visible_in_store(store_id)
@@ -308,6 +443,7 @@ def with_images(queryset, store_id):
     parameters=[
         STORE_HEADER_PARAMETER,
         CATEGORY_PARAMETER,
+        SECTION_PARAMETER,
         COLLECTION_PARAMETER,
         SEARCH_PARAMETER,
     ],
@@ -442,6 +578,7 @@ VARIANT_LOOKUP_EXAMPLE = OpenApiExample(
         "product": {
             "name": "Frazada Térmica",
             "slug": "frazada-termica",
+            "section": {"name": "Abrigadita", "slug": "abrigadita"},
             "main_image": PRODUCT_IMAGE_EXAMPLE,
         },
     },

@@ -240,6 +240,7 @@ def test_product_list_shows_the_public_fields_with_labels(client, home):
             "name": "Frazada Térmica",
             "slug": "frazada-termica",
             "category": {"name": "Frazada", "slug": "frazada"},
+            "section": {"name": "General", "slug": "general"},
             "attributes": [
                 {
                     "code": "material",
@@ -451,6 +452,7 @@ def test_product_detail_shows_attributes_with_labels_and_active_variants(client,
         "slug": "frazada-termica",
         "description": "Warm.",
         "category": {"name": "Frazada", "slug": "frazada"},
+        "section": {"name": "General", "slug": "general"},
         "collections": [],
         "images": [],
         "attributes": [
@@ -573,6 +575,7 @@ def test_variant_lookup_returns_the_variant_and_its_product_summary(client, home
         "product": {
             "name": "Frazada Térmica",
             "slug": "frazada-termica",
+            "section": {"name": "General", "slug": "general"},
             "main_image": None,
         },
     }
