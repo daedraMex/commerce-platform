@@ -100,7 +100,7 @@ beforeEach(() => {
 });
 
 describe("ProductCarouselPanel", () => {
-  it("shows the accent border and Portada on active images and grey borders on inactive ones", async () => {
+  it("shows the brand border and Portada on active images and grey borders on inactive ones", async () => {
     server.use(
       http.get(CAROUSEL_URL, () =>
         HttpResponse.json({ product_id: 12, images: IMAGES }),
@@ -110,10 +110,10 @@ describe("ProductCarouselPanel", () => {
     renderPanel();
 
     const items = await screen.findAllByTestId("carousel-image");
-    expect(items[0]).toHaveClass("border-accent");
+    expect(items[0]).toHaveClass("border-primary");
     expect(items[0]).toContainElement(screen.getByTestId("cover-badge"));
     expect(screen.getByTestId("cover-badge")).toHaveTextContent("Portada");
-    expect(items[1]).toHaveClass("border-accent");
+    expect(items[1]).toHaveClass("border-primary");
     expect(items[2]).toHaveClass("border-foreground/20");
     expect(items[2]).toHaveTextContent("Inactiva");
     expect(items[3]).toHaveClass("border-foreground/20");

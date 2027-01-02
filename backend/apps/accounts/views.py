@@ -167,6 +167,7 @@ ME_EXAMPLE = OpenApiExample(
                     "catalog.manage",
                     "inventory.adjust",
                     "orders.place_manual",
+                    "orders.view_sales",
                     "social.approve_post",
                 ],
             }

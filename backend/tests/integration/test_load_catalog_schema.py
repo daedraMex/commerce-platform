@@ -517,6 +517,157 @@ def test_the_definition_creates_and_updates_sections_and_assigns_categories(tmp_
     assert "section: 'abrigadita' -> 'kawaii'" in output
 
 
+def test_dry_run_with_sections_writes_nothing_and_reports_section_counts(tmp_path):
+    home = make_store()
+    sections = [
+        {"slug": "abrigadita", "name": "Abrigadita"},
+        {"slug": "kawaii", "name": "Kawaii"},
+    ]
+    path = write_definition(tmp_path, definition(category(section="abrigadita"), sections=sections))
+
+    output = run_load(store="home", file=str(path), dry_run=True)
+
+    assert not Section.objects.exists()
+    assert not Category.objects.exists()
+    assert not Supplier.objects.exists()
+    assert "Sections created: 2" in output
+    assert "Sections updated: 0" in output
+    assert "Sections unchanged: 0" in output
+    assert "Section 'abrigadita' (create)" in output
+    assert "Section 'kawaii' (create)" in output
+    assert "Dry run: nothing was written." in output
+
+    run_load(store="home", file=str(path))
+    updated = write_definition(
+        tmp_path,
+        definition(
+            category(section="abrigadita"),
+            sections=[{"slug": "abrigadita", "name": "Abrigadita Home"}, sections[1]],
+        ),
+        filename="updated.json",
+    )
+    output = run_load(store="home", file=str(updated), dry_run=True)
+
+    assert "Sections created: 0" in output
+    assert "Sections updated: 1" in output
+    assert "Sections unchanged: 1" in output
+    assert "Section 'abrigadita' (update)" in output
+    assert "Section 'kawaii' (unchanged)" in output
+    assert "Dry run: nothing was written." in output
+    assert Section.objects.get(store=home, slug="abrigadita").name == "Abrigadita"
+
+
+def test_loading_the_same_definition_twice_reports_sections_and_categories_unchanged(tmp_path):
+    make_store()
+    sections = [
+        {
+            "slug": "abrigadita",
+            "name": "Abrigadita",
+            "description": "Home and blankets.",
+            "logo_url": "https://media.example.com/abrigadita.png",
+            "brand_colors": {"primary": "#8b5e3c"},
+            "tiktok_url": "https://www.tiktok.com/@abrigadita",
+            "instagram_url": "https://www.instagram.com/abrigadita",
+        },
+        {"slug": "kawaii", "name": "Kawaii"},
+    ]
+    path = write_definition(tmp_path, definition(category(section="abrigadita"), sections=sections))
+    run_load(store="home", file=str(path))
+    before_sections = list(Section.objects.order_by("pk").values())
+    before_categories = list(Category.objects.order_by("pk").values())
+    before_suppliers = list(Supplier.objects.order_by("pk").values())
+
+    output = run_load(store="home", file=str(path))
+
+    assert "Sections created: 0" in output
+    assert "Sections updated: 0" in output
+    assert "Sections unchanged: 2" in output
+    assert "Categories created: 0" in output
+    assert "Categories updated: 0" in output
+    assert "Categories unchanged: 1" in output
+    assert "Section 'abrigadita' (unchanged)" in output
+    assert "Section 'kawaii' (unchanged)" in output
+    assert "Category 'frazada' (unchanged)" in output
+    assert list(Section.objects.order_by("pk").values()) == before_sections
+    assert list(Category.objects.order_by("pk").values()) == before_categories
+    assert list(Supplier.objects.order_by("pk").values()) == before_suppliers
+
+
+def test_a_section_missing_from_the_file_is_neither_deleted_nor_deactivated(tmp_path):
+    home = make_store()
+    sections = [
+        {"slug": "abrigadita", "name": "Abrigadita"},
+        {"slug": "kawaii", "name": "Kawaii"},
+    ]
+    path = write_definition(
+        tmp_path,
+        definition(
+            category(section="abrigadita"),
+            category(slug="llavero", name="Llavero", sku_code="LDS", section="kawaii"),
+            sections=sections,
+        ),
+    )
+    run_load(store="home", file=str(path))
+    kawaii = Section.objects.get(store=home, slug="kawaii")
+    llavero = Category.objects.get(store=home, slug="llavero")
+
+    evolved = write_definition(
+        tmp_path,
+        definition(
+            category(section="abrigadita"),
+            sections=[{"slug": "abrigadita", "name": "Abrigadita"}],
+        ),
+        filename="evolved.json",
+    )
+    output = run_load(store="home", file=str(evolved))
+
+    kawaii.refresh_from_db()
+    llavero.refresh_from_db()
+    assert kawaii.is_active is True
+    assert llavero.is_active is True
+    assert llavero.section == kawaii
+    assert Category.objects.filter(store=home, slug="llavero").exists()
+    assert "Sections unchanged: 1" in output
+
+
+def test_loading_a_store_never_reads_changes_or_reports_another_stores_sections(tmp_path):
+    home = make_store()
+    anime = make_store("anime", "Anime")
+    anime_section = Section.objects.create(
+        store=anime, slug="general", name="Anime General", description="Anime stuff."
+    )
+    anime_category = Category.objects.create(
+        store=anime,
+        section=anime_section,
+        name="Frazada anime",
+        slug="frazada",
+        sku_code="FRZ",
+        shape=Category.Shape.RECTANGLE,
+        option_schema=size_schema("IND"),
+    )
+    path = write_definition(
+        tmp_path,
+        definition(
+            category(section="general", name="Home Frazada"),
+            sections=[{"slug": "general", "name": "Home General"}],
+        ),
+    )
+
+    output = run_load(store="home", file=str(path))
+
+    anime_section.refresh_from_db()
+    anime_category.refresh_from_db()
+    home_section = Section.objects.get(store=home, slug="general")
+    assert home_section.pk != anime_section.pk
+    assert home_section.name == "Home General"
+    assert anime_section.name == "Anime General"
+    assert anime_section.description == "Anime stuff."
+    assert anime_category.name == "Frazada anime"
+    assert anime_category.section == anime_section
+    assert "Sections created: 1" in output
+    assert "Sections updated: 0" in output
+
+
 @pytest.mark.parametrize(
     "sections_or_category",
     [

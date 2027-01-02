@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.management import CommandError, call_command
 
 from apps.accounts.models import StoreMembership
-from apps.stores.models import ACCENT_COLOR_DEFAULT, Store
+from apps.stores.models import ACCENT_COLOR_DEFAULT, STORE_TIMEZONE_DEFAULT, Store
 
 pytestmark = pytest.mark.django_db
 
@@ -138,5 +138,25 @@ def test_stores_the_accent_color_lowercase():
 def test_rejects_an_invalid_accent_color_and_creates_no_store(accent_color):
     with pytest.raises(CommandError, match="accent_color"):
         run_create_store("home", name="Home", accent_color=accent_color)
+
+    assert not Store.objects.exists()
+
+
+def test_uses_the_default_timezone_when_the_option_is_omitted():
+    run_create_store("home", name="Home")
+
+    assert Store.objects.get(slug="home").timezone == STORE_TIMEZONE_DEFAULT
+
+
+def test_stores_the_requested_timezone():
+    run_create_store("home", name="Home", timezone="Asia/Tokyo")
+
+    assert Store.objects.get(slug="home").timezone == "Asia/Tokyo"
+
+
+@pytest.mark.parametrize("timezone", ["Mars/Olympus", "America/Not_A_City", ""])
+def test_rejects_an_invalid_timezone_and_creates_no_store(timezone):
+    with pytest.raises(CommandError, match="timezone"):
+        run_create_store("home", name="Home", timezone=timezone)
 
     assert not Store.objects.exists()

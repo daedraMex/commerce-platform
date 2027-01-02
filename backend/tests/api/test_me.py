@@ -70,6 +70,7 @@ def test_user_with_one_store_gets_its_store_role_and_sorted_permissions(client, 
                     "catalog.manage",
                     "inventory.adjust",
                     "orders.place_manual",
+                    "orders.view_sales",
                     "social.approve_post",
                 ],
             }

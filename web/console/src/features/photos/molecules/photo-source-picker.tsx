@@ -36,9 +36,9 @@ export function PhotoSourcePicker({
 
       <label
         htmlFor={inputId}
-        className="flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-accent/50 bg-accent/5 px-4 py-6 text-center transition-colors hover:bg-accent/10 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent"
+        className="flex min-h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-primary/50 bg-primary/5 px-4 py-6 text-center transition-colors hover:bg-primary/10 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary"
       >
-        <Camera aria-hidden="true" className="size-8 text-accent" />
+        <Camera aria-hidden="true" className="size-8 text-primary" />
         <span className="text-base font-semibold">{t("takePhoto")}</span>
         <span className="text-xs text-foreground/60">{t("cameraHint")}</span>
       </label>

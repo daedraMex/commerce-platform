@@ -33,7 +33,8 @@ ADR_0021_MATRIX = {
 # Added by later data migrations, starting from 0004. Kept apart from the ADR-0021 table so
 # the migration-reversal test can still check the 0003 seed on its own.
 ADDED_PERMISSIONS = {
-    "owner": {"catalog.manage_categories"},
+    "owner": {"catalog.manage_categories", "orders.view_sales"},
+    "store_admin": {"orders.view_sales"},
 }
 
 

@@ -79,7 +79,7 @@ export function PhotoSubmissionCard({
       className={cn(
         "grid gap-3 rounded-lg border-2 bg-background p-3 transition-colors",
         state === "approved"
-          ? "border-accent ring-1 ring-accent/30"
+          ? "border-primary ring-1 ring-primary/30"
           : "border-foreground/20 bg-foreground/[0.02]",
         state === "discarded" ? "opacity-70" : null,
       )}
@@ -108,7 +108,7 @@ export function PhotoSubmissionCard({
           className={cn(
             "shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold",
             state === "approved"
-              ? "bg-accent text-accent-foreground"
+              ? "bg-primary text-primary-foreground"
               : "bg-foreground/10 text-foreground/60",
           )}
         >

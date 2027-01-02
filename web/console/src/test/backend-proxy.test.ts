@@ -108,7 +108,7 @@ describe("GET /api/backend/[...path]", () => {
     expect(cookies.toLowerCase()).toContain("samesite=lax");
 
     const body = (await response.json()) as { memberships: unknown[] };
-    expect(body.memberships).toHaveLength(2);
+    expect(body.memberships).toHaveLength(4);
   });
 
   it("replays the request body after refreshing", async () => {

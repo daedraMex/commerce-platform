@@ -399,9 +399,15 @@ points at either environment when these values change.
   daily backup, and `BETTER_STACK_RESOURCES_HEARTBEAT_URL` after each successful
   resource check. Beat schedules the sweep every five minutes, so a stopped beat
   leaves the heartbeats unpinned and alerts.
-- **Telegram** (one bot, one chat) receives: new/regression Sentry issue, API or
-  Quetzal down, beat, backup or resource check missed, weekly restore-test
-  failure, deploy result, and disk above 80% or memory above 90%.
+- **Telegram** (one bot, one chat) receives what our own code and workflows post:
+  new/regression Sentry issue, a failed backup, weekly restore-test failure, deploy
+  result, and disk above 80% or memory above 90%.
+- **Better Stack alerts arrive by e-mail** (API or Quetzal down; beat, backup or
+  resource heartbeat missed). Better Stack has no native Telegram integration and
+  its push alerts need a paid plan, so the owner's Gmail labels its alert e-mails
+  `Alertas` (a filter that also never sends them to spam) and the Gmail app notifies
+  every message with that label. The monitors must stay unpaused: a paused monitor
+  never alerts.
 - Disk and memory are checked by `manage.py check_system_resources` from cron on
   the VPS; it posts straight to Telegram with no monitoring agent. Telegram
   delivery or configuration failures are reported to Sentry, and a successful run
@@ -472,7 +478,7 @@ After every successful run the command pings
 skips the ping, and a failed run does not ping. The Better Stack heartbeat
 expects a ping every 5 minutes with a short grace period of 2 minutes, matching
 the cron cadence below, so a stopped cron, a failing run or a VPS that is down
-raises a Telegram alert. Without `SENTRY_DSN` or the heartbeat URL (local
+raises a Better Stack alert by e-mail (see Observability). Without `SENTRY_DSN` or the heartbeat URL (local
 development and tests) the command sends nothing. It is the third Better Stack
 heartbeat; heartbeats share the free-tier quota with the uptime monitors, so the
 quota is checked whenever the monitor set changes.
@@ -612,9 +618,11 @@ Production starts empty. The operator sheet is the source of truth.
 - [ ] `CSRF_TRUSTED_ORIGINS` is set in production and staging.
 - [ ] `q.berlekgroup.com/<store>/<SKU>` redirects and unknown links 404.
 - [ ] `api.berlekgroup.com/<store>/<SKU>` does not answer a label link.
-- [ ] Alerts reach Telegram (down, missed heartbeat, backup failure).
+- [ ] Both uptime monitors (API readiness, Quetzal) are unpaused, and a "Send test
+  alert" from each reaches the owner's phone as a Gmail `Alertas` notification.
+- [ ] Telegram alerts arrive (a deploy result and a failed backup or resource alert).
 - [ ] `BETTER_STACK_RESOURCES_HEARTBEAT_URL` is set with a 5-minute ping interval
-  and a short grace period; a missed or failed resource check alerts Telegram,
+  and a short grace period; a missed or failed resource check alerts by e-mail,
   and a Telegram delivery failure during a resource alert reaches Sentry. The
   uptime monitors and heartbeats together fit the Better Stack free-tier quota.
 - [ ] A restore test restores the newest production dump.

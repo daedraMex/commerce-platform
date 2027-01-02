@@ -397,7 +397,12 @@ load_catalog_schema --store <slug> --file <catalog-definition.json> [--dry-run]
   default to active. Existing categories get the file's name, `section`, `sku_code`,
   shape, label format and schemas. Rows missing from the file are left untouched, never
   deleted or deactivated, so the command converges on re-run and is safe while the file
-  evolves.
+  evolves. Running the same definition twice reports every section and category as
+  unchanged the second time and changes no row. A section that exists in the store but is
+  missing from the file is neither deleted nor deactivated and keeps its categories.
+- **Store isolation:** loading a store reads, writes and reports only that store's
+  sections, categories and suppliers; another store's rows, even with the same section or
+  category slugs, are never read, changed or reported.
 - **Section references:** every category's `section` must name a section declared in the
   file's `sections` list, normalized the same way, and that section must be active in the
   resulting state. Duplicate section slugs, unknown section references and an inactive
@@ -414,9 +419,10 @@ load_catalog_schema --store <slug> --file <catalog-definition.json> [--dry-run]
 - **Diff report:** prints section, category and supplier create, update and unchanged
   counts plus, for each section and category, its created values or the exact
   `field: old -> new` changes (including a category's `section` change when it moves).
-- **`--dry-run`:** prints the same diff and writes nothing, including no placeholder
-  supplier, no section, no category and no supplier. It still runs every validation, so a
-  used `sku_code` change or an invalid section reference is refused in a dry run too.
+- **`--dry-run`:** prints the same diff, including the section create, update and
+  unchanged counts, and writes nothing: no section, no category and no supplier, including
+  no placeholder supplier. It still runs every validation, so a used `sku_code` change or
+  an invalid section reference is refused in a dry run too.
 
 ## catalog.import-manifest
 
@@ -481,7 +487,10 @@ verify_catalog_import --manifest <catalog-manifest.json> [--json] [--ignore-extr
   designs, products and variants derived from the rows exist and are active, with the
   same `option_values`, `price`, `compare_at_price`, `cost`, dimensions, product
   attributes and description. Each variant's SKU is rebuilt from its category, its
-  design number and its options.
+  design number and its options. Verification is store-scoped: verifying one store reads
+  and reports only that store's sections, categories and suppliers; another store's rows,
+  even with the same section or category slugs, are never read, compared or reported,
+  and nothing in another store changes.
 - **Mismatch classes:** missing, unexpected and changed rows in every compared entity
   (including a category's changed `section`); invalid CSV rows; duplicate SKUs generated
   by the sheets; and an expected SKU already stored on a variant of another product (a

@@ -238,6 +238,7 @@ def test_schema_documents_me_with_an_example_per_status(schema):
                         "catalog.manage",
                         "inventory.adjust",
                         "orders.place_manual",
+                        "orders.view_sales",
                         "social.approve_post",
                     ],
                 }

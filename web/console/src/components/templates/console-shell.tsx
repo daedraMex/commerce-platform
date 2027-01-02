@@ -9,7 +9,6 @@ import { Button } from "@/components/atoms/button";
 import { StoreSwitcher } from "@/components/molecules/store-switcher";
 import { ThemeSwitcher } from "@/components/molecules/theme-switcher";
 import { ConsoleMenu } from "@/components/organisms/console-menu";
-import { accentColor, accentForeground } from "@/lib/theme";
 
 type ConsoleShellProps = {
   store: string;
@@ -31,21 +30,15 @@ export function ConsoleShell({
   children,
 }: ConsoleShellProps) {
   const t = useTranslations("Session");
-  const accent = accentColor(membership.store.accent_color);
-  const style = {
-    "--accent": accent,
-    "--accent-foreground": accentForeground(accent),
-  } as React.CSSProperties;
 
   return (
     <div
       data-console-shell=""
       data-store={store}
-      style={style}
       className="min-h-dvh bg-background text-foreground"
     >
       <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur">
-        <div className="h-1 bg-accent" aria-hidden="true" />
+        <div className="h-1 bg-primary" aria-hidden="true" />
         <div className="flex flex-wrap items-center gap-2 px-3 py-3 sm:px-4">
           <div className="mr-auto min-w-0">
             <h1 className="text-lg font-semibold tracking-tight">Quetzal</h1>

@@ -7,13 +7,16 @@ from django.db import transaction
 
 # The only stores module allowed to import accounts: an entry point, never a model or service.
 from apps.accounts.services import grant_membership
-from apps.stores.models import ACCENT_COLOR_DEFAULT, Store
+from apps.stores.models import ACCENT_COLOR_DEFAULT, STORE_TIMEZONE_DEFAULT, Store
 
 logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
-    help = "Create a store with an optional accent color. It never updates an existing store."
+    help = (
+        "Create a store with an optional accent color and timezone. "
+        "It never updates an existing store."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument("slug")
@@ -24,11 +27,32 @@ class Command(BaseCommand):
             default=ACCENT_COLOR_DEFAULT,
             help=f"Store accent color as #RRGGBB (default {ACCENT_COLOR_DEFAULT}).",
         )
+        parser.add_argument(
+            "--timezone",
+            default=STORE_TIMEZONE_DEFAULT,
+            help=f"Store IANA timezone (default {STORE_TIMEZONE_DEFAULT}).",
+        )
         parser.add_argument("--owner", help="Email of an existing User to make the owner.")
 
     @transaction.atomic
-    def handle(self, *args, slug, name, domain=None, accent_color=None, owner=None, **options):
-        store = Store(slug=slug, name=name, domain=domain, accent_color=accent_color)
+    def handle(
+        self,
+        *args,
+        slug,
+        name,
+        domain=None,
+        accent_color=None,
+        timezone=None,
+        owner=None,
+        **options,
+    ):
+        store = Store(
+            slug=slug,
+            name=name,
+            domain=domain,
+            accent_color=accent_color,
+            timezone=timezone,
+        )
         try:
             # Validates the slug and accent color rules, normalizes the domain, and checks
             # that the slug and domain are unused.
