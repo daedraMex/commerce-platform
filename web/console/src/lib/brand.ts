@@ -24,7 +24,10 @@ export const STORE_BRAND_PALETTES: Record<string, BrandPalette> = {
 };
 
 export function brandPaletteFor(store: string): BrandPalette {
-  return STORE_BRAND_PALETTES[store] ?? STORE_BRAND_PALETTES[FALLBACK_STORE_SLUG];
+  if (Object.hasOwn(STORE_BRAND_PALETTES, store)) {
+    return STORE_BRAND_PALETTES[store]!;
+  }
+  return STORE_BRAND_PALETTES[FALLBACK_STORE_SLUG]!;
 }
 
 export function brandCssVariables(store: string): BrandCssVariables {

@@ -262,9 +262,9 @@ export function PhotoEditor({
             >
               <polygon
                 points={points}
-                fill="var(--accent)"
+                fill="var(--primary)"
                 fillOpacity={0.12}
-                stroke="var(--accent)"
+                stroke="var(--primary)"
                 strokeWidth={1.5}
                 vectorEffect="non-scaling-stroke"
               />
@@ -290,7 +290,7 @@ export function PhotoEditor({
                   top: `${corner.y * 100}%`,
                 }}
               >
-                <span className="size-4 rounded-full border-2 border-background bg-accent shadow" />
+                <span className="size-4 rounded-full border-2 border-background bg-primary shadow" />
               </div>
             ))}
 
@@ -298,7 +298,7 @@ export function PhotoEditor({
               <div
                 data-testid="corner-loupe"
                 aria-hidden="true"
-                className="pointer-events-none absolute z-20 size-24 rounded-full border-2 border-accent bg-background bg-no-repeat shadow-xl"
+                className="pointer-events-none absolute z-20 size-24 rounded-full border-2 border-primary bg-background bg-no-repeat shadow-xl"
                 style={{
                   left: `${loupePoint.x * 100}%`,
                   top: `${loupePoint.y * 100}%`,
@@ -312,7 +312,7 @@ export function PhotoEditor({
                   }px ${-(loupePoint.y * quadDrag.bounds.height * 3 - 48)}px`,
                 }}
               >
-                <span className="absolute left-1/2 top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent" />
+                <span className="absolute left-1/2 top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-primary" />
               </div>
             ) : null}
           </>
@@ -328,7 +328,7 @@ export function PhotoEditor({
             onPointerMove={cropPointerMove}
             onPointerUp={cropPointerUp}
             onPointerCancel={cropPointerUp}
-            className="absolute cursor-move touch-none border-2 border-accent bg-accent/15"
+            className="absolute cursor-move touch-none border-2 border-primary bg-primary/15"
             style={{
               left: `${crop.x * 100}%`,
               top: `${crop.y * 100}%`,
@@ -350,7 +350,7 @@ export function PhotoEditor({
                 onPointerMove={cropPointerMove}
                 onPointerUp={cropPointerUp}
                 onPointerCancel={cropPointerUp}
-                className="absolute size-7 touch-none rounded-full border-2 border-background bg-accent shadow"
+                className="absolute size-7 touch-none rounded-full border-2 border-background bg-primary shadow"
                 style={{
                   left:
                     handle === "nw" || handle === "sw"
@@ -397,7 +397,7 @@ export function PhotoEditor({
             onClick={() => onLightCorrectionChange(true)}
             className={
               lightCorrection
-                ? "rounded bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground"
+                ? "rounded bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground"
                 : "rounded px-3 py-1 text-xs font-medium text-foreground/60"
             }
           >

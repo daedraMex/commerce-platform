@@ -65,19 +65,19 @@ describe("PhotoSubmissionCard", () => {
     const container = screen.getByTestId("photo-submission-card");
     expect(container).toHaveAttribute("data-state", "pending");
     expect(container).toHaveClass("border-foreground/20");
-    expect(container).not.toHaveClass("border-accent");
+    expect(container).not.toHaveClass("border-primary");
     expect(screen.getByTestId("photo-state-label")).toHaveTextContent(
       "En espera",
     );
     expect(screen.getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
   });
 
-  it("shows the accent border and En el carrusel for an approved photo", () => {
+  it("shows the brand border and En el carrusel for an approved photo", () => {
     render(card(submission({ applied_at: "2026-11-12T09:32:00Z" })));
 
     const container = screen.getByTestId("photo-submission-card");
     expect(container).toHaveAttribute("data-state", "approved");
-    expect(container).toHaveClass("border-accent");
+    expect(container).toHaveClass("border-primary");
     expect(screen.getByTestId("photo-state-label")).toHaveTextContent(
       "En el carrusel",
     );
@@ -95,7 +95,7 @@ describe("PhotoSubmissionCard", () => {
 
     const container = screen.getByTestId("photo-submission-card");
     expect(container).toHaveAttribute("data-state", "pending");
-    expect(container).not.toHaveClass("border-accent");
+    expect(container).not.toHaveClass("border-primary");
     expect(container).toHaveClass("border-foreground/20");
     expect(screen.getByTestId("photo-state-label")).toHaveTextContent(
       "En espera",

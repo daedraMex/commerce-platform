@@ -57,4 +57,11 @@ describe("brand palette", () => {
       brandCssVariables("chirgo"),
     );
   });
+
+  it("falls back to Chirgo Store for inherited object keys", () => {
+    expect(brandPaletteFor("constructor")).toEqual(brandPaletteFor("chirgo"));
+    expect(brandCssVariables("constructor")).toEqual(
+      brandCssVariables("chirgo"),
+    );
+  });
 });

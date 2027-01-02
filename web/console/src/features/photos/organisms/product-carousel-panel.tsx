@@ -294,7 +294,7 @@ export function ProductCarouselPanel({
                 className={cn(
                   "flex items-center gap-3 rounded-lg border-2 bg-background p-2 transition-colors",
                   isActive
-                    ? "border-accent ring-1 ring-accent/30"
+                    ? "border-primary ring-1 ring-primary/30"
                     : "border-foreground/20 bg-foreground/[0.02]",
                   draggingId === image.id ? "opacity-60" : null,
                 )}
@@ -325,7 +325,7 @@ export function ProductCarouselPanel({
                     {isActive && position === 1 ? (
                       <span
                         data-testid="cover-badge"
-                        className="inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-foreground"
+                        className="inline-flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground"
                       >
                         <Star aria-hidden="true" className="size-3" />
                         {t("coverBadge")}
