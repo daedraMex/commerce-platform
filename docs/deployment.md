@@ -478,7 +478,7 @@ After every successful run the command pings
 skips the ping, and a failed run does not ping. The Better Stack heartbeat
 expects a ping every 5 minutes with a short grace period of 2 minutes, matching
 the cron cadence below, so a stopped cron, a failing run or a VPS that is down
-raises a Telegram alert. Without `SENTRY_DSN` or the heartbeat URL (local
+raises a Better Stack alert by e-mail (see Observability). Without `SENTRY_DSN` or the heartbeat URL (local
 development and tests) the command sends nothing. It is the third Better Stack
 heartbeat; heartbeats share the free-tier quota with the uptime monitors, so the
 quota is checked whenever the monitor set changes.
