@@ -1,8 +1,9 @@
 import pytest
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
-from apps.stores.models import ACCENT_COLOR_DEFAULT, Store
+from apps.stores.models import ACCENT_COLOR_DEFAULT, STORE_TIMEZONE_DEFAULT, Store
 
 pytestmark = pytest.mark.django_db
 
@@ -103,3 +104,65 @@ def test_the_database_rejects_a_whatsapp_number_that_skips_normalization(whatsap
 
     with pytest.raises(IntegrityError), transaction.atomic():
         Store.objects.filter(pk=store.pk).update(whatsapp_number=whatsapp_number)
+
+
+def test_a_new_store_gets_the_platform_timezone_by_default():
+    store = Store.objects.create(slug="home", name="Home")
+
+    assert STORE_TIMEZONE_DEFAULT == "America/Mexico_City"
+    assert store.timezone == STORE_TIMEZONE_DEFAULT
+
+
+@pytest.mark.parametrize(
+    "timezone", ["America/Mexico_City", "UTC", "Europe/Madrid", "Asia/Tokyo", "Etc/GMT+6"]
+)
+def test_full_clean_accepts_a_valid_iana_timezone(timezone):
+    Store(slug="home", name="Home", timezone=timezone).full_clean()
+
+
+@pytest.mark.parametrize(
+    "timezone",
+    ["Mars/Olympus", "America/Not_A_City", "../etc/passwd", "/etc/passwd", "Mexico City"],
+)
+def test_full_clean_rejects_an_invalid_iana_timezone(timezone):
+    store = Store(slug="home", name="Home", timezone=timezone)
+
+    with pytest.raises(ValidationError) as error:
+        store.full_clean()
+
+    codes = [message.code for message in error.value.error_dict["timezone"]]
+    assert "invalid_store_timezone" in codes
+
+
+def test_full_clean_rejects_a_blank_timezone():
+    store = Store(slug="home", name="Home", timezone="")
+
+    with pytest.raises(ValidationError) as error:
+        store.full_clean()
+
+    assert error.value.error_dict["timezone"][0].code == "blank"
+
+
+def test_the_database_rejects_a_blank_timezone_that_skips_validation():
+    store = Store.objects.create(slug="home", name="Home")
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Store.objects.filter(pk=store.pk).update(timezone="")
+
+
+def test_each_store_keeps_its_own_timezone():
+    home = Store.objects.create(slug="home", name="Home", timezone="America/Mexico_City")
+    anime = Store.objects.create(slug="anime", name="Anime", timezone="Asia/Tokyo")
+
+    home.timezone = "Europe/Madrid"
+    home.save()
+
+    home.refresh_from_db()
+    anime.refresh_from_db()
+    assert home.timezone == "Europe/Madrid"
+    assert anime.timezone == "Asia/Tokyo"
+
+
+def test_application_settings_stay_in_utc():
+    assert settings.TIME_ZONE == "UTC"
+    assert settings.USE_TZ is True

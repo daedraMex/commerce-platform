@@ -49,7 +49,8 @@ channel, or by both, over a day, week, month or year (ADR-0042).
 - Staff endpoint. Authorization happens inside the use case through the `Authorizer` with
   the permission `orders.view_sales`, held by `owner` and `store_admin`; a staff member
   without that permission gets `403` with code `permission_denied`, even if the route is
-  reachable.
+  reachable. The permission is seeded and granted to `owner` and `store_admin` only by a
+  reversible data migration.
 - Errors use RFC 9457 problem details with a stable `code`:
   - a missing or unknown store keeps the standard `400` store problem details;
   - an invalid `period`, `date` or `dimension` returns `400` with code `validation_error`;
@@ -63,7 +64,9 @@ channel, or by both, over a day, week, month or year (ADR-0042).
 | `date` | `YYYY-MM-DD` | today in the **store timezone** | Any date inside the period to resolve |
 | `dimension` | `section`, `channel`, `section_channel` | `section` | Breakdown dimension |
 
-- The period is resolved in the store's **Store timezone**, never UTC.
+- The period is resolved in the store's **Store timezone**, never UTC. The store keeps that
+  timezone in a validated IANA timezone field (`Store.timezone`, default
+  `America/Mexico_City`, invalid names rejected); the application settings stay in UTC.
 - A `day` is that calendar day; a `week` is Monday to Sunday; a `month` is its calendar
   month; a `year` is its calendar year.
 - `date` may be any date within the requested period, not only its first day; the response
