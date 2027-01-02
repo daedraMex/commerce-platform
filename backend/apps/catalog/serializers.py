@@ -4,6 +4,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.catalog.models import Category
+from apps.catalog.storefront import visible_collections_for_section
 
 
 def _option_values(variant):
@@ -76,6 +77,33 @@ class CategorySummarySerializer(serializers.Serializer):
     slug = serializers.CharField()
 
 
+class SectionSummarySerializer(serializers.Serializer):
+    name = serializers.CharField()
+    slug = serializers.CharField()
+
+
+class SectionSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    slug = serializers.CharField()
+    description = serializers.CharField()
+    logo_url = serializers.CharField(allow_null=True)
+    brand_colors = serializers.DictField()
+    tiktok_url = serializers.CharField(allow_null=True)
+    instagram_url = serializers.CharField(allow_null=True)
+
+
+class CollectionSummarySerializer(serializers.Serializer):
+    name = serializers.CharField()
+    slug = serializers.CharField()
+    description = serializers.CharField()
+
+
+class StoreProfileSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    slug = serializers.CharField()
+    whatsapp_number = serializers.CharField(allow_null=True)
+
+
 class StaffSectionSerializer(serializers.Serializer):
     name = serializers.CharField()
     slug = serializers.CharField()
@@ -94,12 +122,6 @@ class StaffSupplierSerializer(serializers.Serializer):
 
 class StaffSupplierCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)
-
-
-class CollectionSummarySerializer(serializers.Serializer):
-    name = serializers.CharField()
-    slug = serializers.CharField()
-    description = serializers.CharField()
 
 
 class VariantOptionSerializer(serializers.Serializer):
@@ -160,6 +182,7 @@ def _main_image(product):
 class ProductSummarySerializer(serializers.Serializer):
     name = serializers.CharField()
     slug = serializers.CharField()
+    section = SectionSummarySerializer(source="category.section", read_only=True)
     main_image = serializers.SerializerMethodField()
 
     @extend_schema_field(ProductImageSerializer)
@@ -192,7 +215,7 @@ class StaffProductSerializer(serializers.Serializer):
     name = serializers.CharField()
     slug = serializers.CharField()
     category = CategorySummarySerializer()
-    section = CategorySummarySerializer(source="category.section", read_only=True)
+    section = SectionSummarySerializer(source="category.section", read_only=True)
     is_active = serializers.BooleanField()
     is_published = serializers.BooleanField()
     needs_main_image = serializers.SerializerMethodField()
@@ -241,6 +264,7 @@ class ProductSerializer(serializers.Serializer):
     name = serializers.CharField()
     slug = serializers.CharField()
     category = CategorySummarySerializer()
+    section = SectionSummarySerializer(source="category.section", read_only=True)
     attributes = serializers.SerializerMethodField()
     variants = serializers.SerializerMethodField()
 
@@ -255,6 +279,14 @@ class ProductSerializer(serializers.Serializer):
             key=lambda variant: variant.sku,
         )
         return VariantSerializer(variants, many=True).data
+
+
+class SectionDetailSerializer(SectionSerializer):
+    collections = serializers.SerializerMethodField()
+
+    @extend_schema_field(CollectionSummarySerializer(many=True))
+    def get_collections(self, section):
+        return CollectionSummarySerializer(visible_collections_for_section(section), many=True).data
 
 
 class ProductDetailSerializer(ProductSerializer):
@@ -301,7 +333,7 @@ class StaffCategorySerializer(serializers.Serializer):
     slug = serializers.CharField()
     sku_code = serializers.CharField()
     shape = serializers.CharField()
-    section = CategorySummarySerializer()
+    section = SectionSummarySerializer()
     options = StaffOptionSerializer(source="option_schema", many=True)
     attributes = StaffAttributeDefinitionSerializer(source="attribute_schema", many=True)
 

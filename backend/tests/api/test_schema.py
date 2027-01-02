@@ -270,6 +270,7 @@ def test_schema_documents_the_staff_product_list(schema):
     } <= _parameter_names(operation)
     example = _success_example(operation)
     assert example["results"][0]["slug"] == "frazada-termica"
+    assert example["results"][0]["section"] == {"name": "Abrigadita", "slug": "abrigadita"}
     assert example["results"][0]["is_active"] is True
     assert example["results"][0]["main_image"]["thumbnail_url"]
     assert _example_codes(operation, "400") == {
@@ -324,6 +325,34 @@ def test_schema_documents_catalog_collections(schema):
     }
 
 
+def test_schema_documents_the_public_store_profile(schema):
+    operation = schema["paths"]["/api/v1/catalog/store/"]["get"]
+
+    assert ("X-Store", "header") in _parameter_names(operation)
+    example = _success_example(operation)
+    assert set(example) == {"name", "slug", "whatsapp_number"}
+    assert _example_codes(operation, "400") == {
+        "store_header_missing",
+        "store_header_invalid",
+        "store_not_found",
+    }
+
+
+def test_schema_documents_public_sections_and_section_detail(schema):
+    list_operation = schema["paths"]["/api/v1/catalog/sections/"]["get"]
+    assert ("X-Store", "header") in _parameter_names(list_operation)
+    assert _success_example(list_operation)[0]["slug"] == "kawaii"
+
+    detail_operation = schema["paths"]["/api/v1/catalog/sections/{slug}/"]["get"]
+    assert {("X-Store", "header"), ("slug", "path")} <= _parameter_names(detail_operation)
+    detail_example = _success_example(detail_operation)
+    assert detail_example["slug"] == "kawaii"
+    assert detail_example["collections"][0]["slug"] == "halloween-2026"
+    assert "products" not in detail_example
+    assert "products" not in schema["components"]["schemas"]["SectionDetail"]["properties"]
+    assert _example_codes(detail_operation, "404") == {"not_found"}
+
+
 def test_schema_documents_the_catalog_product_list(schema):
     operation = schema["paths"]["/api/v1/catalog/products/"]["get"]
 
@@ -332,6 +361,7 @@ def test_schema_documents_the_catalog_product_list(schema):
         ("category", "query"),
         ("collection", "query"),
         ("search", "query"),
+        ("section", "query"),
     } <= _parameter_names(operation)
     example = _success_example(operation)
     assert example["results"][0]["slug"] == "frazada-termica"

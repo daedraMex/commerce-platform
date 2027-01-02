@@ -801,6 +801,14 @@
           "name": {
             "type": "string"
           },
+          "section": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SectionSummary"
+              }
+            ],
+            "readOnly": true
+          },
           "slug": {
             "type": "string"
           },
@@ -816,6 +824,7 @@
           "attributes",
           "category",
           "name",
+          "section",
           "slug",
           "variants"
         ],
@@ -872,6 +881,14 @@
           "name": {
             "type": "string"
           },
+          "section": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SectionSummary"
+              }
+            ],
+            "readOnly": true
+          },
           "slug": {
             "type": "string"
           },
@@ -890,6 +907,7 @@
           "description",
           "images",
           "name",
+          "section",
           "slug",
           "variants"
         ],
@@ -969,6 +987,14 @@
           "name": {
             "type": "string"
           },
+          "section": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SectionSummary"
+              }
+            ],
+            "readOnly": true
+          },
           "slug": {
             "type": "string"
           }
@@ -976,6 +1002,7 @@
         "required": [
           "main_image",
           "name",
+          "section",
           "slug"
         ],
         "type": "object"
@@ -1064,6 +1091,107 @@
         },
         "type": "object"
       },
+      "Section": {
+        "properties": {
+          "brand_colors": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "description": {
+            "type": "string"
+          },
+          "instagram_url": {
+            "nullable": true,
+            "type": "string"
+          },
+          "logo_url": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "tiktok_url": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand_colors",
+          "description",
+          "instagram_url",
+          "logo_url",
+          "name",
+          "slug",
+          "tiktok_url"
+        ],
+        "type": "object"
+      },
+      "SectionDetail": {
+        "properties": {
+          "brand_colors": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSummary"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "instagram_url": {
+            "nullable": true,
+            "type": "string"
+          },
+          "logo_url": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "tiktok_url": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand_colors",
+          "collections",
+          "description",
+          "instagram_url",
+          "logo_url",
+          "name",
+          "slug",
+          "tiktok_url"
+        ],
+        "type": "object"
+      },
+      "SectionSummary": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug"
+        ],
+        "type": "object"
+      },
       "ShapeEnum": {
         "description": "* `rectangle` - Rectangle\n* `contour` - Contour",
         "enum": [
@@ -1120,7 +1248,7 @@
             "type": "array"
           },
           "section": {
-            "$ref": "#/components/schemas/CategorySummary"
+            "$ref": "#/components/schemas/SectionSummary"
           },
           "shape": {
             "type": "string"
@@ -1268,7 +1396,7 @@
           "section": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CategorySummary"
+                "$ref": "#/components/schemas/SectionSummary"
               }
             ],
             "readOnly": true
@@ -1367,7 +1495,7 @@
           "section": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/CategorySummary"
+                "$ref": "#/components/schemas/SectionSummary"
               }
             ],
             "readOnly": true
@@ -1604,6 +1732,26 @@
         },
         "required": [
           "id"
+        ],
+        "type": "object"
+      },
+      "StoreProfile": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "whatsapp_number": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "whatsapp_number"
         ],
         "type": "object"
       },
@@ -2390,6 +2538,19 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "Only products whose category belongs to the section with this slug.",
+            "examples": {
+              "Kawaii": {
+                "value": "kawaii"
+              }
+            },
+            "in": "query",
+            "name": "section",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2418,6 +2579,10 @@
                             "slug": "frazada"
                           },
                           "name": "Frazada Térmica",
+                          "section": {
+                            "name": "Abrigadita",
+                            "slug": "abrigadita"
+                          },
                           "slug": "frazada-termica",
                           "variants": [
                             {
@@ -2569,6 +2734,10 @@
                         }
                       ],
                       "name": "Frazada Térmica",
+                      "section": {
+                        "name": "Abrigadita",
+                        "slug": "abrigadita"
+                      },
                       "slug": "frazada-termica",
                       "variants": [
                         {
@@ -2675,6 +2844,332 @@
         ]
       }
     },
+    "/api/v1/catalog/sections/": {
+      "get": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_catalog_sections_list",
+        "parameters": [
+          {
+            "description": "Slug of the store the request is scoped to, such as home.",
+            "in": "header",
+            "name": "X-Store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "KawaiiSection": {
+                    "summary": "Kawaii section",
+                    "value": [
+                      {
+                        "brand_colors": {
+                          "accent": "#fff0f5",
+                          "primary": "#ff8fb1"
+                        },
+                        "description": "Stationery, stickers and notebooks.",
+                        "instagram_url": "https://www.instagram.com/kawaii",
+                        "logo_url": "https://media.example.com/brands/kawaii.png",
+                        "name": "Kawaii",
+                        "slug": "kawaii",
+                        "tiktok_url": "https://www.tiktok.com/@kawaii"
+                      }
+                    ]
+                  }
+                },
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Section"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "The store's publicly visible sections in name order."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          },
+          {}
+        ],
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/catalog/sections/{slug}/": {
+      "get": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_catalog_sections_retrieve",
+        "parameters": [
+          {
+            "description": "Slug of the store the request is scoped to, such as home.",
+            "in": "header",
+            "name": "X-Store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "KawaiiSectionDetail": {
+                    "summary": "Kawaii section detail",
+                    "value": {
+                      "brand_colors": {
+                        "accent": "#fff0f5",
+                        "primary": "#ff8fb1"
+                      },
+                      "collections": [
+                        {
+                          "description": "Blankets and pillows for the season.",
+                          "name": "Halloween 2026",
+                          "slug": "halloween-2026"
+                        }
+                      ],
+                      "description": "Stationery, stickers and notebooks.",
+                      "instagram_url": "https://www.instagram.com/kawaii",
+                      "logo_url": "https://media.example.com/brands/kawaii.png",
+                      "name": "Kawaii",
+                      "slug": "kawaii",
+                      "tiktok_url": "https://www.tiktok.com/@kawaii"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SectionDetail"
+                }
+              }
+            },
+            "description": "One publicly visible section with its active collections containing a publicly visible product of the section."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "NotFound": {
+                    "summary": "not_found",
+                    "value": {
+                      "code": "not_found",
+                      "detail": "No visible section matches this slug.",
+                      "status": 404,
+                      "title": "Not Found",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "No visible section matches this slug."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          },
+          {}
+        ],
+        "tags": [
+          "api"
+        ]
+      }
+    },
+    "/api/v1/catalog/store/": {
+      "get": {
+        "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
+        "operationId": "api_v1_catalog_store_retrieve",
+        "parameters": [
+          {
+            "description": "Slug of the store the request is scoped to, such as home.",
+            "in": "header",
+            "name": "X-Store",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "StoreProfile": {
+                    "summary": "Store profile",
+                    "value": {
+                      "name": "Home",
+                      "slug": "home",
+                      "whatsapp_number": "5215512345678"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/StoreProfile"
+                }
+              }
+            },
+            "description": "The store's profile and its resolved WhatsApp number."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "examples": {
+                  "StoreHeaderInvalid": {
+                    "summary": "store_header_invalid",
+                    "value": {
+                      "code": "store_header_invalid",
+                      "detail": "The X-Store header is not a valid store slug.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreHeaderMissing": {
+                    "summary": "store_header_missing",
+                    "value": {
+                      "code": "store_header_missing",
+                      "detail": "The X-Store header is required.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  },
+                  "StoreNotFound": {
+                    "summary": "store_not_found",
+                    "value": {
+                      "code": "store_not_found",
+                      "detail": "No active store matches the X-Store header.",
+                      "status": 400,
+                      "title": "Bad Request",
+                      "type": "about:blank"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The X-Store header is required. The X-Store header is not a valid store slug. No active store matches the X-Store header."
+          }
+        },
+        "security": [
+          {
+            "jwtAuth": []
+          },
+          {}
+        ],
+        "tags": [
+          "api"
+        ]
+      }
+    },
     "/api/v1/catalog/variants/{sku}/": {
       "get": {
         "description": "Opt a view into resolving request.store and checking store-level permissions.\n\nThe order is fixed (ADR-0019): authentication and global permissions (401), then the\nstore (400), then the view's ``store_permission_classes`` (403).",
@@ -2734,6 +3229,10 @@
                           "width": 1200
                         },
                         "name": "Frazada Térmica",
+                        "section": {
+                          "name": "Abrigadita",
+                          "slug": "abrigadita"
+                        },
                         "slug": "frazada-termica"
                       },
                       "sku": "FRZ-00012-MAT"
