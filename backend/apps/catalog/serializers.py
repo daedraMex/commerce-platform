@@ -4,7 +4,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.catalog.models import Category
-from apps.catalog.storefront import visible_collections_for_section, visible_products
+from apps.catalog.storefront import visible_collections_for_section
 
 
 def _option_values(variant):
@@ -283,20 +283,10 @@ class ProductSerializer(serializers.Serializer):
 
 class SectionDetailSerializer(SectionSerializer):
     collections = serializers.SerializerMethodField()
-    products = serializers.SerializerMethodField()
 
     @extend_schema_field(CollectionSummarySerializer(many=True))
     def get_collections(self, section):
         return CollectionSummarySerializer(visible_collections_for_section(section), many=True).data
-
-    @extend_schema_field(ProductSerializer(many=True))
-    def get_products(self, section):
-        products = (
-            visible_products(section.store_id)
-            .filter(category__section_id=section.pk)
-            .order_by("-created_at", "-id")
-        )
-        return ProductSerializer(products, many=True).data
 
 
 class ProductDetailSerializer(ProductSerializer):

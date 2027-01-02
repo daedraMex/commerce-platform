@@ -348,8 +348,8 @@ def test_schema_documents_public_sections_and_section_detail(schema):
     detail_example = _success_example(detail_operation)
     assert detail_example["slug"] == "kawaii"
     assert detail_example["collections"][0]["slug"] == "halloween-2026"
-    assert detail_example["products"][0]["slug"] == "kawaii-notebook"
-    assert detail_example["products"][0]["section"] == {"name": "Kawaii", "slug": "kawaii"}
+    assert "products" not in detail_example
+    assert "products" not in schema["components"]["schemas"]["SectionDetail"]["properties"]
     assert _example_codes(detail_operation, "404") == {"not_found"}
 
 

@@ -101,18 +101,18 @@ payload carries it (`catalog.staff-products`). `logo_url`, `tiktok_url` and
   (unpaginated), each with the section brand data above.
 - `GET /api/v1/catalog/sections/<slug>/` — one publicly visible section. An unknown,
   other-store, inactive or empty section returns `404` `not_found`. The payload is the
-  section brand data plus `collections` and `products`:
+  section brand data plus `collections` only:
   - `collections`: the store's active collections that contain at least one publicly
     visible product whose category belongs to this section, in name order, each as
     `{name, slug, description}`. A collection may cross sections, but it is listed here
     only when it has a publicly visible product of this section.
-  - `products`: the section's publicly visible products, newest first, each with the
-    same product summary payload as `GET /api/v1/catalog/products/`.
 - `GET /api/v1/catalog/products/?section=<slug>` — the products list gains a `section`
   query filter on the derived category section slug. It combines with `category`,
   `search` and `collection` using AND; an unknown or inactive section yields an empty
   page. Ordering is the collection's curated order when `collection` is given and newest
-  first otherwise. The section page calls it without `collection`.
+  first otherwise. The section page reads its products from this paginated list,
+  without `collection`, newest first; the section detail never returns an unpaginated
+  `products` list.
 - `GET /api/v1/catalog/products/` and `GET /api/v1/catalog/products/<slug>/` — every
   public product summary and product detail now carries a `section` summary
   `{"name": "<section name>", "slug": "<section slug>"}` derived from its category. The

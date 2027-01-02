@@ -1157,13 +1157,6 @@
           "name": {
             "type": "string"
           },
-          "products": {
-            "items": {
-              "$ref": "#/components/schemas/Product"
-            },
-            "readOnly": true,
-            "type": "array"
-          },
           "slug": {
             "type": "string"
           },
@@ -1179,7 +1172,6 @@
           "instagram_url",
           "logo_url",
           "name",
-          "products",
           "slug",
           "tiktok_url"
         ],
@@ -3000,36 +2992,6 @@
                       "instagram_url": "https://www.instagram.com/kawaii",
                       "logo_url": "https://media.example.com/brands/kawaii.png",
                       "name": "Kawaii",
-                      "products": [
-                        {
-                          "attributes": [
-                            {
-                              "code": "material",
-                              "label": "Material",
-                              "type": "text",
-                              "value": "Paper"
-                            }
-                          ],
-                          "category": {
-                            "name": "Notebook",
-                            "slug": "notebook"
-                          },
-                          "name": "Kawaii notebook",
-                          "section": {
-                            "name": "Kawaii",
-                            "slug": "kawaii"
-                          },
-                          "slug": "kawaii-notebook",
-                          "variants": [
-                            {
-                              "compare_at_price": null,
-                              "options": [],
-                              "price": "25.00",
-                              "sku": "NTB-00001"
-                            }
-                          ]
-                        }
-                      ],
                       "slug": "kawaii",
                       "tiktok_url": "https://www.tiktok.com/@kawaii"
                     }
@@ -3040,7 +3002,7 @@
                 }
               }
             },
-            "description": "One publicly visible section with its active collections containing a publicly visible product of the section and its publicly visible products."
+            "description": "One publicly visible section with its active collections containing a publicly visible product of the section."
           },
           "400": {
             "content": {

@@ -155,35 +155,11 @@ SECTION_PAGE_EXAMPLE = OpenApiExample(
     response_only=True,
 )
 
-SECTION_PRODUCT_EXAMPLE = {
-    "name": "Kawaii notebook",
-    "slug": "kawaii-notebook",
-    "category": {"name": "Notebook", "slug": "notebook"},
-    "section": {"name": "Kawaii", "slug": "kawaii"},
-    "attributes": [
-        {
-            "code": "material",
-            "label": "Material",
-            "type": "text",
-            "value": "Paper",
-        }
-    ],
-    "variants": [
-        {
-            "sku": "NTB-00001",
-            "options": [],
-            "price": "25.00",
-            "compare_at_price": None,
-        }
-    ],
-}
-
 SECTION_DETAIL_EXAMPLE = OpenApiExample(
     "Kawaii section detail",
     value={
         **SECTION_EXAMPLE,
         "collections": [COLLECTION_EXAMPLE.value],
-        "products": [SECTION_PRODUCT_EXAMPLE],
     },
     response_only=True,
 )
@@ -246,7 +222,7 @@ class SectionListView(StoreScopedMixin, generics.ListAPIView):
             response=SectionDetailSerializer,
             description=(
                 "One publicly visible section with its active collections containing a "
-                "publicly visible product of the section and its publicly visible products."
+                "publicly visible product of the section."
             ),
             examples=[SECTION_DETAIL_EXAMPLE],
         ),

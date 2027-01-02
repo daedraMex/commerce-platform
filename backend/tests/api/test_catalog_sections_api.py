@@ -1,6 +1,8 @@
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 
 from apps.catalog.models import (
     Category,
@@ -294,51 +296,47 @@ def test_section_detail_returns_brand_data_and_only_visible_collections(client, 
                 "description": "Fun.",
             }
         ],
-        "products": [
-            {
-                "name": visible.name,
-                "slug": visible.slug,
-                "category": {
-                    "name": visible.category.name,
-                    "slug": visible.category.slug,
-                },
-                "section": {"name": kawaii.name, "slug": kawaii.slug},
-                "attributes": [],
-                "variants": [
-                    {
-                        "sku": visible.variants.get().sku,
-                        "options": [],
-                        "price": "100.00",
-                        "compare_at_price": None,
-                    }
-                ],
-            }
-        ],
     }
+    assert "products" not in response.json()
     assert "Hidden sticker" not in response.content.decode()
     assert "Figure" not in response.content.decode()
 
 
-def test_section_detail_returns_the_sections_visible_products(client, home):
+def test_section_detail_has_no_products_and_section_filter_lists_them_paginated(
+    client, home, anime
+):
     kawaii = make_section(home, slug="kawaii", name="Kawaii")
-    visible = make_visible_product(home, kawaii, name="Pink notebook")
+    older = make_visible_product(home, kawaii, name="Pink notebook")
+    newer = make_visible_product(home, kawaii, name="Sticker sheet")
     kitsune = make_section(home, slug="kitsune", name="Kitsune")
     make_visible_product(home, kitsune, name="Anime figure")
     unpublished = make_product(
         home,
-        make_category(home, kawaii, name="Sticker", sku_code="STK"),
+        make_category(home, kawaii, name="Draft", sku_code="STK"),
         name="Draft sticker",
         is_published=False,
     )
     make_variant(unpublished, sku="STK-00001")
+    anime_kawaii = make_section(anime, slug="kawaii", name="Anime Kawaii")
+    make_visible_product(anime, anime_kawaii, name="Anime notebook")
 
-    response = client.get(detail_url(kawaii), HTTP_X_STORE="home")
+    now = timezone.now()
+    Product.objects.filter(pk=older.pk).update(created_at=now - timedelta(hours=1))
+    Product.objects.filter(pk=newer.pk).update(created_at=now)
 
+    detail = client.get(detail_url(kawaii), HTTP_X_STORE="home")
+    assert detail.status_code == 200
+    assert "products" not in detail.json()
+
+    response = client.get(PRODUCTS_URL, {"section": "kawaii"}, HTTP_X_STORE="home")
     assert response.status_code == 200
     body = response.json()
-    assert "products" in body
-    assert [item["slug"] for item in body["products"]] == [visible.slug]
-    assert body["products"][0]["section"] == {"name": "Kawaii", "slug": "kawaii"}
+    assert body["count"] == 2
+    assert [item["slug"] for item in body["results"]] == [newer.slug, older.slug]
+    assert body["results"][0]["section"] == {"name": "Kawaii", "slug": "kawaii"}
+    assert "Anime figure" not in response.content.decode()
+    assert "Anime notebook" not in response.content.decode()
+    assert "Draft sticker" not in response.content.decode()
 
 
 def test_section_detail_returns_not_found_for_inactive_empty_or_unknown_sections(client, home):
@@ -471,8 +469,12 @@ def test_public_catalog_data_never_leaks_between_stores(client, home, anime):
     profile = client.get(STORE_URL, HTTP_X_STORE="home")
 
     assert "Anime" not in sections.content.decode()
-    assert [item["slug"] for item in section_detail.json()["products"]] == [home_product.slug]
+    assert section_detail.json()["slug"] == "kawaii"
+    assert "products" not in section_detail.json()
     assert "Anime notebook" not in section_detail.content.decode()
+    section_products = client.get(PRODUCTS_URL, {"section": "kawaii"}, HTTP_X_STORE="home")
+    assert [item["slug"] for item in section_products.json()["results"]] == [home_product.slug]
+    assert "Anime notebook" not in section_products.content.decode()
     assert "Anime notebook" not in products.content.decode()
     assert "Home notebook" in products.content.decode()
     assert_problem_details(anime_detail, status=404, code="not_found")
