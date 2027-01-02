@@ -648,3 +648,37 @@ def test_a_missing_section_is_reported(tmp_path):
     output = verify_fails(manifest)
 
     assert 'Changed section \'general\': name is "Changed", expected "General"' in output
+
+
+def test_verifying_a_store_never_reads_or_reports_another_stores_same_slug_sections(tmp_path):
+    home, *_rest, manifest = import_home(tmp_path)
+    anime = Store.objects.create(slug="anime", name="Anime")
+    anime_section = Section.objects.create(
+        store=anime, slug="general", name="Anime General", description="Anime stuff."
+    )
+    anime_category = Category.objects.create(
+        store=anime,
+        section=anime_section,
+        name="Frazada anime",
+        slug="frazada",
+        sku_code="FRZ",
+        shape=Category.Shape.RECTANGLE,
+        option_schema=[],
+    )
+    anime_before = Section.objects.filter(pk=anime_section.pk).values().get()
+    anime_category_before = Category.objects.filter(pk=anime_category.pk).values().get()
+
+    output = verify_passes(manifest)
+
+    assert "Mismatches: 0" in output
+    assert "Anime General" not in output
+    assert "Frazada anime" not in output
+    assert Section.objects.filter(pk=anime_section.pk).values().get() == anime_before
+    assert Category.objects.filter(pk=anime_category.pk).values().get() == anime_category_before
+
+    Section.objects.filter(store=home, slug="general").update(name="Home Changed")
+    output = verify_fails(manifest)
+
+    assert 'Changed section \'general\': name is "Home Changed", expected "General"' in output
+    assert "Mismatches: 1" in output
+    assert "Anime General" not in output
