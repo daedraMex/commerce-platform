@@ -72,7 +72,7 @@ export function PhotosProductList({ store }: PhotosProductListProps) {
         <p className="text-sm text-foreground/60">{t("subtitle")}</p>
       </div>
 
-      <div className="mb-3 rounded-lg border border-accent/40 bg-accent/5 p-3">
+      <div className="mb-3 rounded-lg border border-primary/40 bg-primary/5 p-3">
         <Button asChild variant="outline" className="w-full sm:w-auto">
           <Link href={groupPhotoHref(store)}>
             <Users aria-hidden="true" />
@@ -133,7 +133,7 @@ export function PhotosProductList({ store }: PhotosProductListProps) {
                 setOnlyMissing(event.target.checked);
                 setPage(1);
               }}
-              className="size-4 accent-[var(--accent)]"
+              className="size-4 accent-[var(--primary)]"
             />
             <span>{t("onlyMissing")}</span>
           </label>

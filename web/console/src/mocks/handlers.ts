@@ -46,6 +46,24 @@ const MEMBERSHIPS: Me["memberships"] = [
       "inventory.adjust",
     ],
   },
+  {
+    store: { slug: "chirgo", name: "Chirgo Store", accent_color: "#8999c6" },
+    role: "store_admin",
+    permissions: [
+      "catalog.manage",
+      "catalog.manage_categories",
+      "inventory.adjust",
+    ],
+  },
+  {
+    store: { slug: "ficticia", name: "Ficticia", accent_color: "#123456" },
+    role: "store_admin",
+    permissions: [
+      "catalog.manage",
+      "catalog.manage_categories",
+      "inventory.adjust",
+    ],
+  },
 ];
 
 const MAIN_IMAGE: ProductImage = {
@@ -101,6 +119,9 @@ const STAFF_SECTIONS_BY_STORE: Record<string, StaffSection[]> = {
     },
   ],
 };
+
+STAFF_SECTIONS_BY_STORE.chirgo = STAFF_SECTIONS_BY_STORE.anime;
+STAFF_SECTIONS_BY_STORE.ficticia = STAFF_SECTIONS_BY_STORE.anime;
 
 const AUTUMN_IMAGE: ProductImage = {
   ...MAIN_IMAGE,
@@ -247,6 +268,8 @@ const HOME_PHOTO_PRODUCTS: MockPhotoProduct[] = [
 const PHOTO_PRODUCTS_BY_STORE: Record<string, MockPhotoProduct[]> = {
   anime: PHOTO_PRODUCTS,
   home: HOME_PHOTO_PRODUCTS,
+  chirgo: PHOTO_PRODUCTS,
+  ficticia: PHOTO_PRODUCTS,
 };
 
 const STAFF_CATEGORIES_BY_STORE: Record<string, StaffCategory[]> = {
@@ -328,6 +351,9 @@ const STAFF_CATEGORIES_BY_STORE: Record<string, StaffCategory[]> = {
   ],
 };
 
+STAFF_CATEGORIES_BY_STORE.chirgo = STAFF_CATEGORIES_BY_STORE.anime;
+STAFF_CATEGORIES_BY_STORE.ficticia = STAFF_CATEGORIES_BY_STORE.anime;
+
 const STAFF_SUPPLIERS_BY_STORE: Record<string, StaffSupplier[]> = {
   anime: [
     { id: 1, name: "Beka" },
@@ -339,6 +365,9 @@ const STAFF_SUPPLIERS_BY_STORE: Record<string, StaffSupplier[]> = {
     { id: 12, name: "Por definir" },
   ],
 };
+
+STAFF_SUPPLIERS_BY_STORE.chirgo = STAFF_SUPPLIERS_BY_STORE.anime;
+STAFF_SUPPLIERS_BY_STORE.ficticia = STAFF_SUPPLIERS_BY_STORE.anime;
 
 const PLACEHOLDER_SUPPLIER: StaffSupplier = { id: 0, name: "Por definir" };
 
@@ -371,8 +400,8 @@ function initialStaffState(): StaffProductState {
     variants: new Map(),
     designs: new Map(),
     suppliers: new Map(),
-    created: { anime: [], home: [] },
-    createdCategories: { anime: [], home: [] },
+    created: { anime: [], home: [], chirgo: [], ficticia: [] },
+    createdCategories: { anime: [], home: [], chirgo: [], ficticia: [] },
     nextProductId: 100,
     nextVariantId: 9000,
     nextDesignNumber: 10,

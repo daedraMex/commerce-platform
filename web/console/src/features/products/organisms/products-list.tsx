@@ -130,7 +130,7 @@ export function ProductsList({ store }: ProductsListProps) {
           </div>
 
           {message ? (
-            <p role="status" className="mb-2 text-sm text-accent">
+            <p role="status" className="mb-2 text-sm text-primary">
               {message}
             </p>
           ) : null}
@@ -182,7 +182,7 @@ export function ProductsList({ store }: ProductsListProps) {
                     />
                     <Link
                       href={`${storeHref(store, "products")}/${product.id}`}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     >
                       <div className="relative size-20 shrink-0 overflow-hidden rounded-md bg-foreground/5">
                         {image ? (
@@ -212,7 +212,7 @@ export function ProductsList({ store }: ProductsListProps) {
                           <span
                             className={
                               product.is_active
-                                ? "inline-block rounded bg-accent/15 px-1.5 py-0.5 text-[11px] font-medium text-accent"
+                                ? "inline-block rounded bg-primary/15 px-1.5 py-0.5 text-[11px] font-medium text-primary"
                                 : "inline-block rounded bg-foreground/10 px-1.5 py-0.5 text-[11px] font-medium text-foreground/60"
                             }
                           >
