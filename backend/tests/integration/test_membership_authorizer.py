@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from apps.accounts.models import StoreMembership
 from apps.accounts.services import grant_membership
 from apps.shared.domain.exceptions import PermissionDeniedError
-from apps.shared.domain.permissions import REFUND_ORDER
+from apps.shared.domain.permissions import REFUND_ORDER, VIEW_SALES
 from apps.shared.domain.store import StoreReference
 from apps.stores.models import Store
 from config.dependencies import get_authorizer
@@ -35,6 +35,24 @@ def test_denies_a_membership_in_another_store(user, store):
 
     with pytest.raises(PermissionDeniedError):
         get_authorizer().require(user.id, reference(store), REFUND_ORDER)
+
+
+@pytest.mark.parametrize("role_name", ["owner", "store_admin"])
+def test_grants_view_sales_to_owner_and_store_admin_in_their_store_only(user, store, role_name):
+    other_store = Store.objects.create(slug="anime", name="Anime")
+    grant_membership(user=user, store=store, role_name=role_name)
+
+    assert get_authorizer().require(user.id, reference(store), VIEW_SALES) is None
+    with pytest.raises(PermissionDeniedError):
+        get_authorizer().require(user.id, reference(other_store), VIEW_SALES)
+
+
+@pytest.mark.parametrize("role_name", ["content_editor", "warehouse", "support"])
+def test_denies_view_sales_to_roles_that_do_not_hold_it(user, store, role_name):
+    grant_membership(user=user, store=store, role_name=role_name)
+
+    with pytest.raises(PermissionDeniedError):
+        get_authorizer().require(user.id, reference(store), VIEW_SALES)
 
 
 def test_denies_an_inactive_membership(user, store):

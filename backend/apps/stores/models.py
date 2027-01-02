@@ -1,4 +1,5 @@
 import re
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -19,6 +20,9 @@ FEATURE_FLAG_CODE_MAX_LENGTH = STORE_SLUG_MAX_LENGTH
 
 ACCENT_COLOR_DEFAULT = "#4f46e5"
 _ACCENT_COLOR_REGEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+STORE_TIMEZONE_DEFAULT = "America/Mexico_City"
+STORE_TIMEZONE_MAX_LENGTH = 64
 
 WHATSAPP_NUMBER_MAX_LENGTH = 32
 
@@ -54,6 +58,16 @@ def validate_accent_color(value):
         )
 
 
+def validate_store_timezone(value):
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError, TypeError) as error:
+        raise ValidationError(
+            "Use a valid IANA timezone name such as America/Mexico_City.",
+            code="invalid_store_timezone",
+        ) from error
+
+
 def normalize_domain(value):
     """Lowercase a domain; no domain is NULL, never "", so domainless stores never collide."""
     return value.lower() if value else None
@@ -85,6 +99,13 @@ class Store(models.Model):
         default=ACCENT_COLOR_DEFAULT,
         validators=[validate_accent_color],
     )
+    # The IANA zone reporting periods break in; the application itself stays in UTC.
+    timezone = models.CharField(
+        max_length=STORE_TIMEZONE_MAX_LENGTH,
+        default=STORE_TIMEZONE_DEFAULT,
+        db_default=STORE_TIMEZONE_DEFAULT,
+        validators=[validate_store_timezone],
+    )
     # The number a label link sends customers to; blank falls back to LABEL_WHATSAPP_NUMBER.
     whatsapp_number = models.CharField(
         max_length=WHATSAPP_NUMBER_MAX_LENGTH,
@@ -105,6 +126,10 @@ class Store(models.Model):
             models.CheckConstraint(
                 condition=models.Q(accent_color__regex=r"^#[0-9a-f]{6}$"),
                 name="stores_store_accent_color_hex",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(timezone=""),
+                name="stores_store_timezone_not_blank",
             ),
             models.CheckConstraint(
                 condition=models.Q(whatsapp_number="")

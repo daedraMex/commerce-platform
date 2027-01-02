@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 
 from apps.accounts.models import Permission, Role, StoreMembership
-from apps.stores.models import ACCENT_COLOR_DEFAULT, Store
+from apps.stores.models import ACCENT_COLOR_DEFAULT, STORE_TIMEZONE_DEFAULT, Store
 from tests.integration.admin_forms import STORE_ADMIN_EMPTY_INLINES, inline
 
 pytestmark = pytest.mark.django_db
@@ -43,7 +43,7 @@ def test_the_seeded_matrix_survives_a_change_attempt_through_the_admin(admin_cli
 
     owner.refresh_from_db()
     assert owner.name == "owner"
-    assert owner.permissions.count() == 6
+    assert owner.permissions.count() == 7
 
 
 def test_django_groups_are_not_in_the_admin(admin_client_by_email):
@@ -76,6 +76,7 @@ def test_adding_a_membership_on_the_store_page_is_recorded_in_the_admin_log(
             "name": "Home",
             "domain": "",
             "accent_color": ACCENT_COLOR_DEFAULT,
+            "timezone": STORE_TIMEZONE_DEFAULT,
             "is_active": "on",
             **STORE_ADMIN_EMPTY_INLINES,
             **inline(
